@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>How qcode Works</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --border: #30363d;
+    --text: #e6edf3;
+    --text-muted: #8b949e;
+    --accent: #58a6ff;
+    --accent-dim: #1f6feb;
+    --green: #3fb950;
+    --orange: #d29922;
+    --red: #f85149;
+    --purple: #bc8cff;
+    --code-bg: #1c2128;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    padding: 2rem 1rem;
+  }
+
+  .container {
+    max-width: 860px;
+    margin: 0 auto;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 3rem;
+    padding-bottom: 2rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  header h1 {
+    font-size: 2.4rem;
+    margin-bottom: 0.5rem;
+    background: linear-gradient(135deg, var(--accent), var(--purple));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  header .tagline {
+    color: var(--text-muted);
+    font-size: 1.1rem;
+  }
+
+  section {
+    margin-bottom: 3rem;
+  }
+
+  h2 {
+    font-size: 1.5rem;
+    margin-bottom: 1rem;
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  h2 .step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    background: var(--accent-dim);
+    color: #fff;
+    font-size: 0.9rem;
+    flex-shrink: 0;
+  }
+
+  h3 {
+    font-size: 1.1rem;
+    margin: 1.5rem 0 0.5rem;
+    color: var(--text);
+  }
+
+  p { margin-bottom: 0.8rem; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.25rem;
+    margin: 1rem 0;
+  }
+
+  .card-title {
+    font-weight: 600;
+    margin-bottom: 0.5rem;
+    color: var(--accent);
+  }
+
+  code {
+    font-family: 'SF Mono', SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+    background: var(--code-bg);
+    padding: 0.15em 0.4em;
+    border-radius: 4px;
+    font-size: 0.88em;
+    color: var(--orange);
+  }
+
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem;
+    overflow-x: auto;
+    margin: 1rem 0;
+    font-size: 0.85rem;
+    line-height: 1.5;
+  }
+
+  pre code {
+    background: none;
+    padding: 0;
+    color: var(--text);
+  }
+
+  ul {
+    margin: 0.5rem 0 1rem 1.5rem;
+  }
+
+  li { margin-bottom: 0.4rem; }
+
+  .flow {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin: 1.5rem 0;
+  }
+
+  .flow-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+
+  .flow-line {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 2rem;
+    flex-shrink: 0;
+  }
+
+  .flow-dot {
+    width: 1rem;
+    height: 1rem;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+  }
+
+  .flow-dot.green { background: var(--green); }
+  .flow-dot.orange { background: var(--orange); }
+  .flow-dot.purple { background: var(--purple); }
+  .flow-dot.red { background: var(--red); }
+
+  .flow-connector {
+    width: 2px;
+    flex-grow: 1;
+    min-height: 1.5rem;
+    background: var(--border);
+  }
+
+  .flow-content {
+    padding-bottom: 1.5rem;
+    flex-grow: 1;
+  }
+
+  .flow-content strong {
+    display: block;
+    margin-bottom: 0.25rem;
+  }
+
+  .flow-content span {
+    color: var(--text-muted);
+    font-size: 0.92rem;
+  }
+
+  .badge {
+    display: inline-block;
+    padding: 0.15em 0.6em;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  .badge.ask { background: rgba(139,148,158,0.2); color: var(--text-muted); }
+  .badge.auto-edit { background: rgba(63,185,80,0.15); color: var(--green); }
+  .badge.yolo { background: rgba(210,153,34,0.15); color: var(--orange); }
+  .badge.plan { background: rgba(88,166,255,0.15); color: var(--accent); }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 1rem 0;
+    font-size: 0.92rem;
+  }
+
+  th, td {
+    text-align: left;
+    padding: 0.6rem 0.8rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  th {
+    color: var(--text-muted);
+    font-weight: 600;
+    font-size: 0.82rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  td:first-child {
+    font-family: 'SF Mono', SFMono-Regular, Consolas, monospace;
+    color: var(--orange);
+    white-space: nowrap;
+  }
+
+  .safety-list li::marker {
+    color: var(--red);
+  }
+
+  footer {
+    text-align: center;
+    padding-top: 2rem;
+    border-top: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 0.85rem;
+  }
+
+  @media (max-width: 600px) {
+    header h1 { font-size: 1.8rem; }
+    pre { font-size: 0.78rem; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+<header>
+  <h1>How qcode Works</h1>
+  <p class="tagline">A terminal coding agent that reads, edits, and runs code for you &mdash; asking permission first.</p>
+</header>
+
+<!-- ============================================================ -->
+<section>
+  <h2><span class="step-num">1</span> The Big Picture</h2>
+  <p>
+    qcode is a <strong>terminal chat app</strong> that connects a language model (local via Ollama, or any
+    OpenAI-compatible API) to your computer through a set of <strong>tools</strong>. You type a request in plain
+    English; the model decides which tools to call, and qcode executes them on your machine &mdash; reading files,
+    writing code, running shell commands &mdash; until the task is done.
+  </p>
+  <div class="card">
+    <div class="card-title">In one sentence</div>
+    <p style="margin:0">You say <em>&ldquo;fix the failing test&rdquo;</em> &rarr; the model calls <code>bash</code> to run the tests,
+    <code>read_file</code> to look at the code, <code>edit_file</code> to fix it, <code>bash</code> again to confirm &mdash;
+    and you approve each change before it happens.</p>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section>
+  <h2><span class="step-num">2</span> Starting Up</h2>
+  <p>When you run <code>qcode</code> in a terminal:</p>
+  <ol style="margin-left:1.5rem; margin-bottom:1rem;">
+    <li><strong>Launcher</strong> &mdash; <code>run.py</code> adds the project folder to <code>sys.path</code> and calls <code>qcode.main.main()</code>.</li>
+    <li><strong>Config</strong> &mdash; reads <code>~/.qcode/config.toml</code>: which model to use, API keys (from environment or <code>env_files</code>), permission mode, UI preferences.</li>
+    <li><strong>Registry build</strong> &mdash; scans for skills, custom commands, hooks, sub-agents, and MCP server definitions from your folders and the project.</li>
+    <li><strong>UI</strong> &mdash; opens the prompt box (built with <code>prompt_toolkit</code>) with status lines showing model, session tokens, folder, and permission mode.</li>
+  </ol>
+  <pre><code>$ qcode                          # interactive chat
+$ qcode -p "what does main.py do?"   # one-shot: print answer and exit
+$ qcode -w fix-tests --yes           # run a workflow pipeline</code></pre>
+</section>
+
+<!-- ============================================================ -->
+<section>
+  <h2><span class="step-num">3</span> The Agent Loop</h2>
+  <p>
+    This is the heart of qcode. Every message you send goes through a loop until the model has nothing left to do:
+  </p>
+
+  <div class="flow">
+    <div class="flow-step">
+      <div class="flow-line"><div class="flow-dot"></div><div class="flow-connector"></div></div>
+      <div class="flow-content">
+        <strong>You type a message</strong>
+        <span>&ldquo;Add error handling to the login function&rdquo;</span>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="flow-line"><div class="flow-dot purple"></div><div class="flow-connector"></div></div>
+      <div class="flow-content">
+        <strong>Conversation is sent to the model</strong>
+        <span>System prompt + full message history + your new message go to the LLM API (Ollama or OpenAI-compatible).</span>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="flow-line"><div class="flow-dot orange"></div><div class="flow-connector"></div></div>
+      <div class="flow-content">
+        <strong>Model responds</strong>
+        <span>Either plain text (the model is done) or a <em>tool call</em> (e.g. &ldquo;read auth.py&rdquo;, &ldquo;run the tests&rdquo;).</span>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="flow-line"><div class="flow-dot green"></div><div class="flow-connector"></div></div>
+      <div class="flow-content">
+        <strong>qcode executes the tool</strong>
+        <span>Permission check &rarr; hooks run &rarr; tool executes &rarr; result goes back to the model as context.</span>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="flow-line"><div class="flow-dot orange"></div><div class="flow-connector"></div></div>
+      <div class="flow-content">
+        <strong>Model sees the result and decides</strong>
+        <span>Another tool call? Or a final text answer? The loop repeats until the model has nothing more to do.</span>
+      </div>
+    </div>
+    <div class="flow-step">
+      <div class="flow-line"><div class="flow-dot"></div></div>
+      <div class="flow-content">
+        <strong>Answer is shown to you</strong>
+        <span>Plus a summary of what changed. The conversation is saved to <code>~/.qcode/sessions/</code>.</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Key property: the model never touches your machine directly</div>
+    <p style="margin:0">Every action goes through qcode's tool layer, which enforces permissions, safety blocks, and hooks.
+    The model can only <em>request</em> an action; qcode decides whether to allow it.</p>
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section>
+  <h2><span class="step-num">4</span> The Tools</h2>
+  <p>These are the actions the model can ask for. Each one is a Python function that qcode runs on your machine:</p>
+
+  <table>
+    <tr><th>Tool</th><th>What it does</th><th>Needs permission?</th></tr>
+    <tr><td>read_file</td><td>Read a file's contents</td><td>No</td></tr>
+    <tr><td>glob</td><td>Find files by name pattern (<code>src/*.py</code>)</td><td>No</td></tr>
+    <tr><td>grep</td><td>Search file contents with a regex</td><td>No</td></tr>
+    <tr><td>todo_write</td><td>Keep a checklist for multi-step tasks</td><td>No</td></tr>
+    <tr><td>view_image</td><td>Look at an image file (screenshots, diagrams)</td><td>No</td></tr>
+    <tr><td>edit_file</td><td>Exact text replacement in a file (must be read first)</td><td>Yes (in ask mode)</td></tr>
+    <tr><td>write_file</td><td>Create or fully overwrite a file</td><td>Yes (in ask mode)</td></tr>
+    <tr><td>bash</td><td>Run a shell command (120 s timeout, secrets removed)</td><td>Yes (in ask mode)</td></tr>
+    <tr><td>web_fetch</td><td>Download a web page as plain text</td><td>Yes (in ask mode)</td></tr>
+    <tr><td>skill</td><td>Load a skill's full instructions</td><td>No</td></tr>
+    <tr><td>task</td><td>Hand a job to a sub-agent</td><td>No (sub-agent has its own rules)</td></tr>
+  </table>
+
+  <h3>How edit_file works (the safest edit tool)</h3>
+  <ul>
+    <li>The model must have <strong>read the file first</strong> in the same conversation.</li>
+    <li>The file must be <strong>unchanged</strong> since it was read (qcode checks the content hash).</li>
+    <li>You get a <strong>diff preview</strong> before the edit is applied.</li>
+    <li>Replaces an <em>exact</em> block of text &mdash; no fuzzy matching, no surprises.</li>
+  </ul>
+</section>
+
+<!-- ============================================================ -->
+<section>
+  <h2><span class="step-num">5</span> Permission Modes</h2>
+  <p>How much freedom the model gets, controlled by you:</p>
+
+  <div class="card">
+    <div class="card-title"><span class="badge ask">ask</span> &nbsp;Default &mdash; you are the safety net</div>
+    <p style="margin:0">Reads and searches never ask. Edits, writes, shell commands, and web fetches show a preview
+    (diff for edits, exact command for bash) and wait for your answer: <code>y</code>, <code>a</code> (always this session),
+    <code>n</code>, or type what to do instead.</p>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span class="badge auto-edit">auto-edit</span> &nbsp;Edits inside the folder are allowed</div>
+    <p style="margin:0">Same as ask, but file edits and writes inside the working folder go through without asking.
+    Shell commands and web fetches still ask.</p>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span class="badge yolo">yolo</span> &nbsp;Everything allowed (except hard blocks)</div>
+    <p style="margin:0">All tools run without asking. Use with care &mdash; the safety blocks below still apply.</p>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span class="badge plan">plan</span> &nbsp;Read-only exploration</div>
+    <p style="margin:0">The model may only look (read, glob, grep, web fetch, skills, sub-agents). It explores,
+    then presents a numbered plan for you to approve before anything changes.</p>
+  </div>
+
+  <p>Press <strong>Shift+Tab</strong> to cycle modes, or use <code>/permissions</code>.</p>
+</section>
+
+<!-- ============================================================ -->
+<section>
+  <h2><span class="step-num">6</span> Safety Blocks</h2>
+  <p>These are <strong>hard-coded</strong> and cannot be overridden by any mode, config, or hook:</p>
+  <ul class="safety-list">
+    <li><code>sudo</code>, <code>rm -rf</code> on <code>/</code>, <code>~</code>, or system folders</li>
+    <li>Disk formatting, <code>dd</code> to devices, fork bombs</li>
+    <li>Shutdown / reboot, <code>curl | sh</code></li>
+    <li>Writing under <code>~/.ssh</code>, <code>~/.aws</code>, <code>~/.gnupg</code>, <code>/etc</code>, <code>/System</code>, <code>/usr</code>, <code>/bin</code>, <code>/sbin</code></li>
+    <li>Reading SSH keys, <code>keys.env</code>, <code>.env</code>, <code>.netrc</code>, <code>*.pem</code>, <code>*.key</code>, credentials files</li>
+  </ul>
+  <p>The last category exists because a cloud model would send secrets off the machine. The safety blocks are checked
+  <em>before</em> permissions and hooks &mdash; nothing can bypass them.</p>
+</section>
+
+<!-- ============================================================ -->
+<section>
+  <h2><span class="step-num">7</span> Sub-agents (the <code>task</code> tool)</h2>
+  <p>
+    For big searches or side jobs, the model can hand a self-contained task to a <strong>sub-agent</strong>
+    &mdash; a helper that runs in its own conversation and only sends back its final answer. This keeps your main
+    context clean.
+  </p>
+  <ul>
+    <li><strong>general</strong> &mdash; has every tool (built in).</li>
+    <li><strong>explore</strong> &mdash; read-only: read_file, glob, grep, web_fetch (built in).</li>
+    <li>Your own agents are <code>NAME.md</code> files in <code>~/.qcode/agents/</code> (Claude Code format).</li>
+    <li>Multiple <code>task</code> calls in one reply run in parallel (up to 3 by default).</li>
+    <li>Sub-agents go through the same permission rules and safety blocks. They cannot start further sub-agents.</li>
+  </ul>
+  <pre><code>[explore: find loader] &bull; grep "load_config" *.py
+[general: refactor auth] &bull; read_file auth.py
+[general: refactor auth] &bull; edit_file auth.py ...</code></pre>
+</section>
+
+<!-- ============================================================ -->
+<section>
+  <h2><span class="step-num">8</span> Hooks</h2>
+  <p>
+    Hooks are <strong>your own shell commands</strong> that run at fixed points in the agent loop, so rules are
+    enforced by code rather than by hoping the model remembers. They use the same model as Claude Code hooks.
+  </p>
+  <table>
+    <tr><th>Event</th><th>When it fires</th></tr>
+    <tr><td>PreToolUse</td><td>Before a tool runs &mdash; can block it (exit 2)</td></tr>
+    <tr><td>PostToolUse</td><td>After a tool runs &mdash; can add feedback to the result</td></tr>
+    <tr><td>UserPromptSubmit</td><td>When you send a message &mdash; can block or add context</td></tr>
+    <tr><td>Stop / SubagentStop</td><td>When the model is about to finish &mdash; can force it to keep working</td></tr>
+    <tr><td>SessionStart</td><td>On startup, resume, or <code>/clear</code></td></tr>
+    <tr><td>Notification</td><td>When a permission question is about to be asked</td></tr>
+  </table>
+  <p>Configured in <code>~/.qcode/config.toml</code> under <code>[[hooks.PreToolUse]]</code> etc.
+  A hook can <strong>never</strong> override the built-in safety blocks.</p>
+</section>
+
+<!-- ============================================================ -->
+<section>
+  <h2><span class="step-num">9</span> Skills &amp; Custom Commands</h2>
+  <p>
+    qcode reads the same <code>.md</code> files Claude Code uses, so existing skills work as-is.
+  </p>
+  <ul>
+    <li><strong>Custom command</strong> &mdash; <code>NAME.md</code> in a <code>commands/</code> folder &rarr; <code>/name arguments</code></li>
+    <li><strong>Skill</strong> &mdash; <code>NAME/SKILL.md</code> in a <code>skills/</code> folder &rarr; <code>/name</code>, or the model loads it itself</li>
+  </ul>
+  <p>Inside the text: <code>$ARGUMENTS</code> or <code>$1</code>&hellip;<code>$9</code> for arguments,
+  <code>!`shell command`</code> for inline shell output, <code>@path/to/file</code> to attach a file.</p>
+  <p>The model sees skill descriptions in its system prompt and can call the <code>skill</code> tool to load
+  the full instructions when your request matches.</p>
+</section>
+
+<!-- ============================================================ -->
+<section>
+  <h2><span class="step-num">10</span> Workflows</h2>
+  <p>
+    A workflow is a <strong>pipeline that code runs</strong> (not a request to the model). The order, branches,
+    retries, and limits are fixed in TOML &mdash; the model only gets narrow jobs per step, and shell steps skip
+    the model entirely.
+  </p>
+  <pre><code># ~/.qcode/workflows/fix-tests.toml
+[[steps]]
+id = "tests"
+shell = "python3 -m unittest discover"    # no model needed
+on_fail = "fix"                           # go to the "fix" step if tests fail
+
+[[steps]]
+id = "fix"
+agent = "qwen4"                           # model step: fix the code
+next = "tests"                            # re-run tests after fixing
+max_retries = 3</code></pre>
+  <p>Run with <code>qcode -w fix-tests --yes</code> or <code>/workflow fix-tests</code> inside qcode.</p>
+</section>
+
+<!-- ============================================================ -->
+<section>
+  <h2><span class="step-num">11</span> Sessions &amp; Persistence</h2>
+  <p>
+    Every conversation is saved in <code>~/.qcode/sessions/</code> as you talk &mdash; closing the terminal,
+    a crash, or a reboot loses nothing.
+  </p>
+  <ul>
+    <li><code>qcode -c</code> &mdash; continue the latest conversation in this folder</li>
+    <li><code>qcode -r</code> &mdash; pick one from a list</li>
+    <li><code>/sessions</code>, <code>/resume</code>, <code>/rename</code>, <code>/export</code> inside qcode</li>
+    <li>After a crash mid-tool-call, qcode adds a synthetic &ldquo;(no result)&rdquo; answer so the model gets a valid history</li>
+    <li>Old sessions (default 30 days) are cleaned up on startup</li>
+  </ul>
+</section>
+
+<!-- ============================================================ -->
+<section>
+  <h2><span class="step-num">12</span> MCP Servers</h2>
+  <p>
+    MCP (Model Context Protocol) servers give the model extra tools from other programs &mdash; databases, GitHub,
+    a browser, your own scripts. Defined in <code>~/.mcp.json</code>, <code>~/.qcode/mcp.json</code>, or config
+    tables.
+  </p>
+  <ul>
+    <li>Tools appear as <code>mcp__SERVER__TOOL</code> with the server's description and schema</li>
+    <li>Supports stdio and streamable HTTP transports</li>
+    <li>A project's MCP server <strong>never starts by itself</strong> &mdash; you must <code>/mcp approve NAME</code> first</li>
+    <li>API keys use <code>${VAR}</code> substitution, never stored in the file</li>
+  </ul>
+</section>
+
+<!-- ============================================================ -->
+<section>
+  <h2>Architecture at a Glance</h2>
+  <div class="card" style="font-family: monospace; font-size: 0.85rem; line-height: 1.8; white-space: pre; overflow-x: auto;">
++------------------+     +---------------------+     +------------------+
+|   Your Terminal  |&lt;---&gt;|      qcode app      |&lt;---&gt;|   LLM (Ollama    |
+|   (prompt_toolkit)|    |                     |     |   or OpenAI API) |
++------------------+     |  main.py  (entry)   |     +------------------+
+                         |  agent.py  (loop)   |
+                         |  tools.py   (tools) |
+                         |  perms.py   (modes) |
+                         |  hooks.py   (hooks) |
+                         |  sessions.py        |
+                         |  skills.py          |
+                         |  workflows.py       |
+                         |  mcp.py             |
+                         |  agents.py          |
+                         |  ui.py              |
+                         |  config.py          |
+                         |  usage.py           |
+                         |  images.py          |
+                         +----------+----------+
+                                    |
+                         +----------v----------+
+                         |   Your Filesystem   |
+                         |   (read/edit/bash)  |
+                         +---------------------+
+  </div>
+</section>
+
+<footer>
+  <p>qcode v0.1 &mdash; a Claude-Code-style terminal agent for any model. Written in Python with prompt_toolkit.</p>
+</footer>
+
+</div>
+</body>
+</html>
