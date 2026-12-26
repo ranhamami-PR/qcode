@@ -1,0 +1,18 @@
+description = "Describe two files at the same time (parallel branches), then summarise"
+[[steps]]
+id = "describe"
+[[steps.parallel]]
+id = "m1"
+agent = "In one sentence say what m1.py does."
+subagent = "explore"
+[[steps.parallel]]
+id = "m2"
+agent = "In one sentence say what m2.py does."
+subagent = "explore"
+[[steps.parallel]]
+id = "count"
+shell = "wc -l m1.py m2.py | tail -1"
+[[steps]]
+id = "sum"
+agent = "Combine into 2 short bullets:\n${describe.output}"
+tools = []

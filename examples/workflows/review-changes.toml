@@ -1,0 +1,47 @@
+description = "Have the model review your uncommitted changes; if it finds problems, ask whether to let it fix them"
+# Use:  qcode -w review-changes
+# Shows the three kinds of branching: a shell exit code, a model VERDICT, and a question for you.
+
+[[steps]]
+id = "diff"
+shell = "git diff HEAD --stat && git diff HEAD"
+on_fail = "nogit"
+routes = [{match = "\\A\\s*\\Z", goto = "nothing"}]  # \A...\Z = the WHOLE output is blank (^ and $ would match any empty line of a diff)
+
+[[steps]]
+id = "review"
+agent = """Review this change as a careful colleague would. Look for bugs, missing error handling and unclear code.
+Use the tools to read the surrounding files when the diff alone is not enough. Be specific (file and line) and short.
+
+${diff.output}"""
+tools = ["Read", "Grep", "Glob"]                    # read-only: a reviewer must not change anything
+choices = { pass = "done", fail = "decide" }        # the model must end with  VERDICT: pass  or  VERDICT: fail
+
+[[steps]]
+id = "decide"
+ask = "The review found problems (see above). Let the model fix them now?"
+choices = { yes = "fix", no = "done" }
+default = "no"                                      # used when there is no terminal (for example in cron or CI)
+
+[[steps]]
+id = "fix"
+agent = """Fix the problems found in this review, with minimal changes:
+
+${review.output}"""
+tools = ["Read", "Grep", "Glob", "Edit"]
+allow = ["Edit"]
+next = "done"
+
+[[steps]]
+id = "done"
+shell = "git status --short"
+next = "end"
+
+[[steps]]
+id = "nothing"
+shell = "echo 'No uncommitted changes to review.'"
+next = "end"
+
+[[steps]]
+id = "nogit"
+shell = "echo 'This folder is not a git repository (or git failed).'; exit 1"

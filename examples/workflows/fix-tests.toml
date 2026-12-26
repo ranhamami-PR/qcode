@@ -1,0 +1,41 @@
+description = "Run the tests; while they fail let the model fix the code (at most 3 rounds), then summarize"
+# Use:  qcode -w fix-tests              (runs the default test command in the current folder)
+#       qcode -w fix-tests --var test_cmd="pytest -x -q"
+# Why a workflow and not just a prompt: CODE decides when to run the tests, how many rounds are allowed and what happens when they
+# still fail. The model only gets one narrow job: fix the failure it is shown.
+
+[vars]
+test_cmd = "python3 -m unittest discover -q"
+
+[[steps]]
+id = "tests"
+shell = "PYTHONDONTWRITEBYTECODE=1 ${vars.test_cmd} 2>&1"     # exit code 0 = pass; the output goes to ${tests.output}
+timeout = 300
+on_fail = "fix"
+next = "report"
+
+[[steps]]
+id = "fix"
+agent = """The tests are failing. This is the output of the test run:
+
+${tests.output}
+
+Find the cause in the code under test and fix it with the smallest change. Do NOT edit the tests and do not change what they check.
+Reply with one or two sentences about what you changed."""
+tools = ["Read", "Grep", "Glob", "Edit"]          # no shell and no web in this step; the tests are run by the workflow itself
+allow = ["Edit"]                                  # without this, edits ask permission (and are denied when nobody can answer, e.g. in CI)
+max_visits = 3                                    # three rounds at most
+on_exhausted = "gave_up"
+next = "tests"                                    # then the tests run again
+
+[[steps]]
+id = "report"
+agent = """The tests pass now (visits of the test step: ${tests.visits}). Summarize in at most three lines what was wrong and what was changed,
+based on this note from the last fix: ${fix.output}"""
+tools = []                                        # pure writing, no tools
+next = "end"
+
+[[steps]]
+id = "gave_up"
+shell = "echo 'The tests still fail after 3 fix rounds. Last output:'; echo ${tests.output}"
+next = "fail"

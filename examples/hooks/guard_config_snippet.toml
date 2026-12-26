@@ -1,0 +1,6 @@
+
+# Hook added 2026-12-26: block bash commands that use rm
+[[hooks.PreToolUse]]
+matcher = "bash"
+command = "~/.qcode/hooks/guard.sh"
+timeout = 10
