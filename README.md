@@ -28,6 +28,7 @@ ollama ps                                  # while loaded it should say 100% GPU
 
 # 4. qcode: Python 3.11 with prompt_toolkit in its own venv
 brew install python@3.11
+brew install node                          # npx, which starts the MCP servers (playwright, puppeteer) from the default config
 scp -r ~/home/qcode orhamami@orhamamis-MacBook-Pro.local:          # from the laptop: puts run.py, qcode/, tests/, examples/ in ~/qcode
 python3.11 -m venv ~/qcode/venv && ~/qcode/venv/bin/pip install prompt_toolkit
 mkdir -p ~/bin
@@ -37,7 +38,7 @@ mkdir -p ~/bin
 #   exec "$HOME/qcode/venv/bin/python" -I "$HOME/qcode/run.py" "$@"
 chmod +x ~/bin/qcode
 
-# 5. The first run writes ~/.qcode/config.toml with qwen4 and gemma4 already defined (default_model = "qwen4")
+# 5. The first run writes ~/.qcode/config.toml with qwen4 and gemma4 already defined (default_model = "qwen4") and the playwright and puppeteer MCP servers
 cd ~/some/project && qcode
 
 # 6. Check it: the whole test suite (fake model servers; needs local sockets)
@@ -275,6 +276,11 @@ config, and a `.mcp.json` or `.qcode/mcp.json` in the working folder. If two def
 ```
 The same in the config: `[mcp.servers.files]` with `command`, `args`, `env`; `[mcp.servers.remote]` with `type = "http"`, `url`, `headers`.
 `${VAR}` and `${VAR:-default}` are filled in from the environment or `env_files`, so keys never sit in the file. If a variable is unset the server still starts and `/mcp` warns.
+
+**Default servers.** The config that qcode writes on its first run starts two browser servers, `playwright` (`@playwright/mcp`) and `puppeteer` (`@modelcontextprotocol/server-puppeteer`).
+They need Node (`brew install node`) and neither takes a key. The first start downloads them with `npx`, so it can be slow (`startup_timeout`), and Puppeteer may fetch a copy of Chromium.
+To turn one off, delete its `[mcp.servers.NAME]` table; a config that already exists is never rewritten.
+**The tools ask permission every time, unless the user adds a pattern like `mcp__playwright__*` under `[permissions] allow`.**
 
 **Transports.** stdio (a program qcode starts) and streamable HTTP. Not supported: the old `sse` transport (it is rejected with a message) and OAuth sign-in (use a token in
 `headers`), and server requests for sampling or elicitation.

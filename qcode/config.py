@@ -40,6 +40,15 @@ user_files = true
 startup_timeout = 30             # seconds a server may take to answer when it starts (the first npx run can be slow)
 call_timeout = 120               # seconds one tool call may take
 
+# Browser servers (need Node: brew install node). The first run downloads them with npx, so the first start can be slow.
+[mcp.servers.playwright]
+command = "npx"
+args = ["@playwright/mcp@latest"]
+
+[mcp.servers.puppeteer]
+command = "npx"
+args = ["-y", "@modelcontextprotocol/server-puppeteer"]
+
 # [mcp.servers.files]
 # command = "npx"
 # args = ["-y", "@modelcontextprotocol/server-filesystem", "/Users/me/project"]
