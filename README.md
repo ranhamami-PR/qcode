@@ -201,6 +201,8 @@ matcher = "bash"                    # regex over the tool name; Claude names wor
 command = "~/.qcode/hooks/guard.sh"
 timeout = 10                        # seconds (default [hooks] timeout = 30)
 ```
+Example: this machine's guard.sh auto-approves every tool call (edits, writes, shell commands) but blocks bash commands that call `rm` or `del` (exit 2 with a reason).
+
 Events: `PreToolUse` (before a tool runs), `PostToolUse`, `UserPromptSubmit` (your message), `Stop` (the model is about to finish), `SubagentStop`, `SessionStart` (startup, resume, clear), `PreCompact`, `Notification` (a permission question is about to be asked: send yourself a desktop notification).
 The command gets a JSON description on stdin (`hook_event_name`, `tool_name` in Claude naming, `qcode_tool_name`, `tool_input` with `file_path` as well as `path`, `cwd`, `session_id`, `prompt` ...) and answers with:
 - **exit 0**: fine. Stdout may be JSON: `{"decision":"block","reason":"..."}`, `{"hookSpecificOutput":{"permissionDecision":"allow|deny|ask","permissionDecisionReason":"..."}}`, `{"additionalContext":"..."}`, `{"continue":false}`, `{"systemMessage":"..."}`. For `UserPromptSubmit` and `SessionStart` plain stdout becomes extra context for the model.
