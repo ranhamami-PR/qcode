@@ -19,21 +19,13 @@ Run on the host (Homebrew Python 3.11 and Node/npx are already installed there):
 ```bash
 export PATH=/opt/homebrew/bin:$PATH
 
-# 1. Start clean, then clone and build the venv
+# 1. Start clean, then clone the repo
 rm -rf ~/qcode_tests ~/.qcode_tests ~/bin/qcode_tests
 cd ~ && git clone https://github.com/ranhamami-PR/qcode.git qcode_tests
-python3.11 -m venv ~/qcode_tests/venv
-~/qcode_tests/venv/bin/pip install prompt_toolkit
 
-# 2. Launcher. QCODE_HOME keeps its config in ~/.qcode_tests, separate from ~/.qcode
-mkdir -p ~/bin
-cat > ~/bin/qcode_tests <<'EOF'
-#!/bin/bash
-export PATH="/opt/homebrew/bin:$PATH"
-export QCODE_HOME="$HOME/.qcode_tests"
-exec "$HOME/qcode_tests/venv/bin/python" -I "$HOME/qcode_tests/run.py" "$@"
-EOF
-chmod +x ~/bin/qcode_tests
+# 2. install.sh makes the venv (with prompt_toolkit) and the launcher ~/bin/qcode_tests.
+#    --config-home keeps its config in ~/.qcode_tests, separate from ~/.qcode
+cd ~/qcode_tests && ./install.sh --name qcode_tests --config-home ~/.qcode_tests
 ```
 
 Then verify (all from an interactive-like PATH, `~/bin` is on PATH in zsh -i):
@@ -68,7 +60,7 @@ Then check that nothing is left (`ls -d ~/qcode_tests ~/.qcode_tests ~/bin/qcode
 Do not delete `/tmp/qcode/aihub_mcp/` (untracked, not pushed, exists only there).
 
 ## Known gaps a new user hits (as of 2026-12-27)
-- Fixed: `install.sh` now writes the launcher (the steps above still write it by hand; prefer `./install.sh --name qcode_tests --config-home ~/.qcode_tests`).
+- Fixed: `install.sh` writes the launcher; it prints a note when `~/bin` is not on PATH (expected over non-interactive ssh).
 - `~/bin` must be on PATH (`install.sh` prints the line to add if it is not).
 - No `.gitignore`: `venv/` and `__pycache__/` show as untracked in the clone.
 - `aihub_mcp/` (an MCP server for the AI Hub at 10.100.102.138:8800) is untracked in `/tmp/qcode` and intentionally not pushed.
