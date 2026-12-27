@@ -23,6 +23,12 @@ from .ui import ChildUI
 
 PROJECT_FILES = ("QCODE.md", "CLAUDE.md", "AGENTS.md")
 
+LEAN_TOOLS = ("read_file", "write_file", "edit_file", "bash", "glob", "grep")
+LEAN_SYSTEM = ("You are qcode, a coding agent in the user's terminal. Folder: {cwd}. Use the tools to look before you change "
+               "(glob, grep, read_file), make small edits with edit_file, run commands with bash. Be brief and never invent output. Call a tool only when the user asks about files or commands; greetings and general questions get a plain answer.")
+LEAN_RESERVE = 0.25      # share of a lean model's window kept free for the answer
+
+
 SYSTEM = """You are qcode, a coding agent running in the user's terminal. You help with software work in the working folder by using tools: read_file, write_file, edit_file, bash, glob, grep, web_fetch and todo_write.
 
 How to work:
@@ -116,7 +122,13 @@ class Agent:
                         pass
         return ""
 
+    @property
+    def lean(self):
+        return bool(self.mcfg.get("lean"))
+
     def system_prompt(self):
+        if self.lean:
+            return LEAN_SYSTEM.format(cwd=self.ctx.cwd)
         extra = ("\nContext from a session hook:\n%s\n" % self.hook_context) if self.hook_context else ""
         return (SYSTEM.format(cwd=self.ctx.cwd, platform=platform.platform(), date=time.strftime("%Y-%m-%d"),
                               model=self.mcfg["model"]) + self.registry.prompt_section() + self.agents.prompt_section(self._can_spawn())
@@ -443,8 +455,17 @@ class Agent:
         specs = toolmod.specs(skip=() if self.registry.skills else ("skill",)) + self.mcp.specs()
         specs = [s for s in specs if self._tool_allowed(s["name"])]
         msgs = self.messages
+        if self.lean:                              # small window: few tools, short system prompt, only the newest history
+            allowed = self.mcfg.get("lean_tools", LEAN_TOOLS)          # per-model list in the config, else the default six
+            specs = [s for s in specs if s["name"] in allowed]
+            msgs = self._fit([dict(self.messages[0], content=self.system_prompt())] + self.messages[1:], specs)
         if self.perms.mode == "plan":              # the note is sent, not stored: leaving plan mode needs no clean-up
-            msgs = [dict(self.messages[0], content=self.messages[0]["content"] + PLAN_NOTE)] + self.messages[1:]
+            msgs = [dict(msgs[0], content=msgs[0]["content"] + PLAN_NOTE)] + msgs[1:]
+        missing = cfgmod.missing_key(self.mcfg, self.env)
+        if missing and not self.ask_for_key():       # say where to save it before anything is sent (the provider would only say 401)
+            text = "no API key for %s: %s" % (self.model_name, cfgmod.missing_key_help(missing, self.cfg))
+            self.ui.error(text)
+            raise TurnInterrupted("error", text)
         gen = llm.stream_chat(self.mcfg, msgs, specs, cfgmod.api_key(self.mcfg, self.env), cancel=self.cancel)
         self.ui.wait_start()
         try:
@@ -624,11 +645,71 @@ class Agent:
         return results
 
     # ------------------------------------------------------------------ long conversations
+    def ask_for_key(self):
+        """The model needs an API key that was not found: ask for it (hidden input) and save it in keys.env.
+        True when the key is available afterwards; False when it is still missing (skipped, no terminal, sub-agent, cannot save)."""
+        name = cfgmod.missing_key(self.mcfg, self.env)
+        if not name:
+            return True
+        if self.is_subagent or not getattr(self.ui, "interactive", False):
+            return False
+        path = cfgmod.tilde(cfgmod.keys_file())
+        value = self.ui.ask_secret("%s is not set. Paste the key to save it in %s (input is hidden, Enter to skip): " % (name, path))
+        if not value:
+            return False
+        try:
+            cfgmod.save_key(name, value)
+        except (OSError, ValueError) as e:
+            self.ui.error("could not save the key: %s" % e)
+            return False
+        self.env[name] = value.strip()
+        self.ui.info("saved %s in %s (readable by you only)" % (name, path))
+        return True
+
+    def _fit(self, msgs, specs=()):
+        """Drop the oldest messages until the request fits the model's window (rough estimate, about 3.5 characters a token).
+        The system message and the newest message are always kept; a tool result is never kept without the call before it."""
+        limit = int(self.mcfg.get("context_tokens", 16384))
+        budget = int(limit * (1 - LEAN_RESERVE)) - int(len(str(specs)) / 3.5)
+
+        def cost(m):
+            return int((len(str(m.get("content") or "")) + len(str(m.get("tool_calls") or ""))) / 3.5) + 8
+
+        head, rest = msgs[:1], list(msgs[1:])
+        total = cost(head[0]) + sum(cost(m) for m in rest)
+        while len(rest) > 1 and total > budget:
+            total -= cost(rest.pop(0))
+        while len(rest) > 1 and rest[0].get("role") == "tool":     # orphaned tool result: drop it too
+            rest.pop(0)
+        if rest and total > budget:                                  # the newest message alone is too long: cut its text
+            m = dict(rest[0])
+            keep = max(200, int((budget - cost(head[0])) * 3.5))
+            m["content"] = str(m.get("content") or "")[-keep:]
+            rest[0] = m
+        return head + rest
+
     def _maybe_compact(self):
+        if self.lean:                  # a summary request would overflow the same small window: _fit trims every call instead
+            return
         used, limit = self.context_info()
         if limit and used > 0.85 * limit and len(self.messages) > 4:
             self.ui.info("the context is %d%% full: compacting the conversation first..." % (100 * used // limit))
             self.compact()
+
+    def _compact_locally(self, why):
+        """No model summary possible: keep the system message and the newest few messages, drop the rest."""
+        before = len(self.messages)
+        keep = self.messages[-4:]
+        while keep and keep[0].get("role") == "tool":
+            keep = keep[1:]
+        self.messages = [self.messages[0]] + keep
+        self.last_used = 0
+        if self.store:
+            try:
+                self.store.reset(self.messages[1:])
+            except OSError:
+                pass
+        return "%s: dropped the oldest %d messages instead" % (why, before - len(self.messages))
 
     def compact(self, focus=""):
         """Replace the history with a summary written by the model."""
@@ -640,6 +721,8 @@ class Agent:
                "Include: the user's goals, decisions made, files created or changed (with paths), commands run and their "
                "important results, what is finished and what remains. Be specific and compact. " + focus).strip()
         msgs = self.messages + [{"role": "user", "content": ask}]
+        if self.lean:
+            return self._compact_locally("lean model")
         text = ""
         try:
             for kind, val in llm.stream_chat(self.mcfg, msgs, None, cfgmod.api_key(self.mcfg, self.env)):
@@ -648,9 +731,9 @@ class Agent:
                 elif kind == "usage":
                     self._usage(val)
         except llm.LLMError as e:
-            return "compaction failed: %s" % e
+            return self._compact_locally("the model could not summarise (%s)" % str(e)[:80])
         if not text.strip():
-            return "compaction failed: the model returned no summary"
+            return self._compact_locally("the model returned no summary")
         before = len(self.messages)
         self.messages = [self.messages[0],
                          {"role": "user", "content": "[Summary of the earlier conversation]\n" + text.strip()},

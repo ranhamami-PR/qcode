@@ -82,9 +82,33 @@ model = "openrouter/free"
 api_key_env = "OPENROUTER_API_KEY"   # the key comes from the environment or from env_files, never from this file
 ```
 
+**Small models.** A model with a very small window (about 4K tokens) or a strict tokens-per-minute limit (a free Groq tier allows 8000) cannot take the full qcode request. Set `lean = true` on it: qcode then sends a short system prompt and only six tools (no skills, sub-agents or MCP), drops the oldest messages to fit `context_tokens`, and never asks the model for a summary (that request would overflow too). `lean_tools = [...]` picks the tools; a very small model does better with read-only ones (`["read_file", "glob", "grep"]`).
 Top-level `env_files = ["~/aihub/keys.env"]` loads `NAME=value` lines (for the API keys). Other settings: `max_steps`,
 `[ui] show_thinking / tool_output_lines`, `[permissions] mode / allow / deny`. The model must support tool calling
 (Qwen4, Gemma4, gpt-oss and most current models do).
+
+## Cloud models: groq, openrouter, deepseek (they need an API key)
+
+qwen4 and gemma4 run on your Mac through Ollama and need no key. `groq`, `openrouter` and `deepseek` are in the config the first run writes, but each needs an API key before it answers. `apfel` (Apple's on-device model) needs its local server running on port 11435.
+
+- **Groq**: key from https://console.groq.com/keys, variable `GROQ_API_KEY`.
+- **OpenRouter**: key from https://openrouter.ai/keys, variable `OPENROUTER_API_KEY`. `deepseek` is reached through OpenRouter, so it uses this same key: there is no separate DeepSeek key.
+
+**Easiest: let qcode ask.** `/model groq` (or send a message to a model whose key is missing) and qcode asks `GROQ_API_KEY is not set. Paste the key to save it in ~/.qcode/keys.env (input is hidden, Enter to skip):`. Paste the key and it is saved in `keys.env` inside the config folder (`~/.qcode/keys.env`; `~/.qcode_tests/keys.env` for a copy installed with `--config-home ~/.qcode_tests`), readable by you only, and used straight away. The next run finds it.
+
+**By hand:** put one `NAME=value` per line in that same `keys.env` and `chmod 600` it. qcode reads this file by itself; no setting is needed.
+```bash
+mkdir -p ~/.qcode && cat > ~/.qcode/keys.env <<'EOF'
+GROQ_API_KEY=paste-your-groq-key
+OPENROUTER_API_KEY=paste-your-openrouter-key
+EOF
+chmod 600 ~/.qcode/keys.env
+```
+Other places work too: export the variable in the shell (it wins over the file), or list more files in `env_files = ["~/aihub/keys.env"]` at the top of `config.toml`. The key itself never goes in `config.toml`.
+
+**A missing key is reported, not hidden.** Before a key is set the models are still listed: `/model` marks them `[missing key: NAME]`. When you skip the question, or there is no terminal (`qcode -p`), qcode stops before anything is sent and says which file to put the key in. A key that exists is never asked for. (Without this check a provider only answers with a confusing `HTTP 401`.) A key that is set but wrong still comes back from the provider as a 401 or 403.
+
+Free tiers have limits (Groq: tokens per minute; `openrouter/free`: whichever free model is available). A `413` or `429` means the limit, not a broken setup: wait a minute, or use a smaller conversation (`/clear`). Groq's free tier is why its table has `lean = true` (see "Small models").
 
 ## The `/` menu
 

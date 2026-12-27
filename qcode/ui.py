@@ -135,6 +135,16 @@ class UI:
         marks = {"pending": "☐", "in_progress": "◐", "completed": "☑"}
         self._line(self.c(DIM, "\n".join("  %s %s" % (marks.get(t["status"], "☐"), t["content"]) for t in todos)))
 
+    def ask_secret(self, label):
+        """Ask for a secret without echoing it. '' when there is no terminal, or the user presses Enter, Ctrl+C or Ctrl+D."""
+        if not self.interactive:
+            return ""
+        import getpass
+        try:
+            return getpass.getpass("  " + label).strip()
+        except (EOFError, KeyboardInterrupt):
+            return ""
+
     def ask_plan(self, plan):
         """Show a plan and ask what to do. Returns ("y" run it and ask as usual | "a" run it with file edits allowed | "n" keep planning, feedback)."""
         self.wait_end()

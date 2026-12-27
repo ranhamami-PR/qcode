@@ -106,13 +106,18 @@ def c_model(app, arg):
     if not arg:
         lines = ["Models in %s (current marked *):" % app.cfg["_path"]]
         for n, m in app.cfg["models"].items():
-            lines.append("  %s %-14s %s via %s  (context %s)" % ("*" if n == app.agent.model_name else " ", n, m["model"], m["provider"], m.get("context_tokens", "default")))
+            lines.append("  %s %-14s %s via %s  (context %s)%s" % ("*" if n == app.agent.model_name else " ", n, m["model"], m["provider"], m.get("context_tokens", "default"),
+                                                                 "  [missing key: %s]" % cfgmod.missing_key(m, app.agent.env) if cfgmod.missing_key(m, app.agent.env) else ""))
         return "\n".join(lines)
     try:
         app.agent.set_model(arg)
     except KeyError:
         return "no model named %r. Defined: %s" % (arg, ", ".join(app.cfg["models"]))
-    return "model is now %s (%s). The conversation continues with it." % (arg, app.agent.mcfg["model"])
+    out = "model is now %s (%s). The conversation continues with it." % (arg, app.agent.mcfg["model"])
+    key = cfgmod.missing_key(app.agent.mcfg, app.agent.env)
+    if key and not app.agent.ask_for_key():
+        out += "\nWARNING: " + cfgmod.missing_key_help(key, app.cfg)
+    return out
 
 
 @command("clear", "Start a new conversation (the old one stays saved: /resume)", aliases=("new",))

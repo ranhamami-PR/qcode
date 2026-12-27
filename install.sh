@@ -66,3 +66,4 @@ case ":$PATH:" in
 esac
 PATH="/opt/homebrew/bin:$PATH" command -v npx >/dev/null 2>&1 || echo "Note: npx (Node) not found; the default MCP servers need it:  brew install node"
 echo "Run it:  $NAME     (the first run writes the default config; check it with: $NAME --version)"
+echo "Cloud models (groq, openrouter, deepseek) need an API key: $NAME asks for it the first time you pick one, and saves it in its own keys.env."

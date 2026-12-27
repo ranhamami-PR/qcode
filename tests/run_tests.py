@@ -3692,5 +3692,98 @@ class InitCommandTests(unittest.TestCase):
         self.assertFalse((self.dir / "QCODE.md").exists())
 
 
+# ---------------------------------------------------------------------------------------------- missing API key
+class MissingKeyTests(unittest.TestCase):
+    CLOUD = {"provider": "openai", "base_url": "http://127.0.0.1:9/v1", "model": "m", "api_key_env": "QC_TEST_KEY", "context_tokens": 4000}
+
+    def test_missing_key_is_named(self):
+        self.assertEqual(cfgmod.missing_key(self.CLOUD, {}), "QC_TEST_KEY")
+        self.assertEqual(cfgmod.missing_key(self.CLOUD, {"QC_TEST_KEY": "  "}), "QC_TEST_KEY")
+        self.assertIsNone(cfgmod.missing_key(self.CLOUD, {"QC_TEST_KEY": "abc"}))
+        self.assertIsNone(cfgmod.missing_key({"provider": "ollama", "model": "m"}, {}))        # a model without api_key_env needs none
+
+    def test_a_request_without_the_key_stops_before_sending(self):
+        with self.assertRaises(llm.LLMError) as cm:
+            next(llm.stream_chat(self.CLOUD, [{"role": "user", "content": "hi"}], None, None))
+        self.assertIn("QC_TEST_KEY", str(cm.exception))
+        self.assertIn("keys.env", str(cm.exception))                     # port 9 is closed: a real send would have said "connection refused"
+
+    def _home(self):
+        d = Path(tempfile.mkdtemp(prefix="qcode_keys_"))
+        self.addCleanup(lambda: __import__("shutil").rmtree(d, ignore_errors=True))
+        p = unittest.mock.patch.object(cfgmod, "CONFIG_DIR", d)
+        p.start()
+        self.addCleanup(p.stop)
+        return d
+
+    def test_help_names_the_keys_file(self):
+        d = self._home()
+        h = cfgmod.missing_key_help("K")
+        self.assertIn("K=your-key", h)
+        self.assertIn("keys.env", h)
+        self.assertEqual(cfgmod.keys_file(), d / "keys.env")
+
+    def test_save_key_makes_a_private_file_and_replaces_the_old_line(self):
+        d = self._home()
+        cfgmod.save_key("QC_A", "one")
+        cfgmod.save_key("QC_B", "two")
+        cfgmod.save_key("QC_A", "three")
+        self.assertEqual((d / "keys.env").read_text().splitlines(), ["QC_B=two", "QC_A=three"])
+        self.assertEqual(oct((d / "keys.env").stat().st_mode & 0o777), "0o600")
+        env = cfgmod.load_env({"env_files": []})
+        self.assertEqual((env["QC_A"], env["QC_B"]), ("three", "two"))
+        for bad in (("bad name", "x"), ("QC_A", ""), ("QC_A", "a\nb")):
+            with self.assertRaises(ValueError):
+                cfgmod.save_key(*bad)
+
+    def _cloud_agent(self, interactive, answer):
+        f = Fake("ollama")
+        self.addCleanup(f.close)
+        agent, out, err = make_agent(f, mode="ask", interactive=False)
+        agent.cfg["models"]["cloud"] = dict(self.CLOUD)
+        agent.env.pop("QC_TEST_KEY", None)
+        agent.ui.interactive = interactive
+        agent.ui.ask_secret = lambda label: answer
+        agent.set_model("cloud")
+        return f, agent
+
+    def test_the_agent_asks_saves_and_goes_on(self):
+        d = self._home()
+        f, agent = self._cloud_agent(True, " secret-123 ")
+        self.assertTrue(agent.ask_for_key())
+        self.assertEqual(agent.env["QC_TEST_KEY"], "secret-123")
+        self.assertEqual((d / "keys.env").read_text(), "QC_TEST_KEY=secret-123\n")
+        self.assertIsNone(cfgmod.missing_key(agent.mcfg, agent.env))
+        self.assertTrue(agent.ask_for_key())                             # now present: nothing is asked
+
+    def test_skipping_or_no_terminal_keeps_the_clear_message_and_sends_nothing(self):
+        d = self._home()
+        for interactive, answer in ((True, ""), (False, "ignored")):
+            f, agent = self._cloud_agent(interactive, answer)
+            self.assertEqual(agent.run_turn("hi"), "error")
+            self.assertIn("QC_TEST_KEY=your-key", agent.turn_error)
+            self.assertIn("keys.env", agent.turn_error)
+            self.assertEqual(f.requests, [])
+            self.assertFalse((d / "keys.env").exists())
+
+    def test_a_key_that_exists_gets_no_message(self):
+        self.assertIsNone(cfgmod.missing_key(self.CLOUD, {"QC_TEST_KEY": "abc"}))
+
+    def test_model_command_warns_and_marks_the_list(self):
+        f = Fake("ollama")
+        self.addCleanup(f.close)
+        agent, out, err = make_agent(f, mode="ask", interactive=False)
+        agent.cfg["models"]["cloud"] = dict(self.CLOUD)
+        agent.env.pop("QC_TEST_KEY", None)
+        app = type("A", (), {"agent": agent, "cfg": agent.cfg, "ui": agent.ui})()
+        self.assertIn("[missing key: QC_TEST_KEY]", commands.REGISTRY["model"].fn(app, ""))
+        msg = commands.REGISTRY["model"].fn(app, "cloud")
+        self.assertIn("model is now cloud", msg)
+        self.assertIn("WARNING", msg)
+        self.assertIn("QC_TEST_KEY", msg)
+        agent.env["QC_TEST_KEY"] = "abc"
+        self.assertNotIn("WARNING", commands.REGISTRY["model"].fn(app, "cloud"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

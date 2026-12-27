@@ -125,12 +125,44 @@ base_url = "http://127.0.0.1:11434"
 model = "gemma4:26b"
 context_tokens = 32768
 
-# [models.openrouter]
-# provider = "openai"
-# base_url = "https://openrouter.ai/api/v1"
-# model = "openrouter/free"
-# api_key_env = "OPENROUTER_API_KEY"     # the key itself comes from the environment or from env_files
-# context_tokens = 32768
+# More models. The cloud ones need an API key: until it is found, /model marks them [missing key: NAME] and says where to
+# save it. Keys never go in this file: put NAME=value lines in a file listed in env_files (top of this file) or export them.
+# Delete a table you do not want in the /model list.
+
+# Apple's on-device model through a local OpenAI-compatible server (about 4K tokens; it must be running on port 11435).
+# A window this small cannot take the full request (system prompt + all tool schemas + skills + MCP): lean = true sends
+# a short prompt and only a few tools, and drops the oldest messages to fit context_tokens instead of summarising.
+[models.apfel]
+provider = "openai"
+base_url = "http://127.0.0.1:11435/v1"
+model = "apple-foundationmodel"
+context_tokens = 4096
+lean = true
+lean_tools = ["read_file", "glob", "grep"]   # optional; default: read_file, write_file, edit_file, bash, glob, grep
+
+# Groq: key from https://console.groq.com/keys. The free tier allows 8000 tokens per minute, so it needs lean = true.
+[models.groq]
+provider = "openai"
+base_url = "https://api.groq.com/openai/v1"
+model = "openai/gpt-oss-120b"
+api_key_env = "GROQ_API_KEY"
+context_tokens = 6000
+lean = true
+
+# OpenRouter: key from https://openrouter.ai/keys. The deepseek model below uses the same key.
+[models.openrouter]
+provider = "openai"
+base_url = "https://openrouter.ai/api/v1"
+model = "openrouter/free"
+api_key_env = "OPENROUTER_API_KEY"
+context_tokens = 24000
+
+[models.deepseek]
+provider = "openai"
+base_url = "https://openrouter.ai/api/v1"
+model = "deepseek/deepseek-chat"
+api_key_env = "OPENROUTER_API_KEY"
+context_tokens = 24000
 '''
 
 DEFAULTS = {
@@ -208,10 +240,40 @@ def load(path=None):
     return cfg
 
 
+def keys_file():
+    """<config folder>/keys.env: always read, and where qcode saves a key it asked for (~/.qcode_tests/keys.env for a copy with its own config home)."""
+    return CONFIG_DIR / "keys.env"
+
+
+def tilde(path):
+    p = str(path)
+    home = str(Path.home())
+    return "~" + p[len(home):] if p.startswith(home + os.sep) else p
+
+
+def save_key(name, value):
+    """Write NAME=value into keys.env (replacing an old NAME line), readable by the owner only. Returns the path."""
+    value = (value or "").strip()
+    if not name.replace("_", "").isalnum() or not value or any(ch in value for ch in "\r\n\0"):
+        raise ValueError("not a usable key name or value")
+    path = keys_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        lines = [ln for ln in path.read_text(encoding="utf-8").splitlines() if ln.split("=", 1)[0].strip() != name]
+    except OSError:
+        lines = []
+    lines.append("%s=%s" % (name, value))
+    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+    os.chmod(str(path), 0o600)
+    return path
+
+
 def load_env(cfg):
-    """Environment variables plus NAME=value lines from the env_files (real environment wins)."""
+    """Environment variables plus NAME=value lines from keys.env and the env_files (real environment wins)."""
     env = {}
-    for f in cfg.get("env_files") or []:
+    for f in [keys_file()] + list(cfg.get("env_files") or []):
         try:
             for line in Path(f).expanduser().read_text(encoding="utf-8").splitlines():
                 line = line.strip()
@@ -227,3 +289,16 @@ def load_env(cfg):
 def api_key(mcfg, env):
     name = mcfg.get("api_key_env")
     return env.get(name) if name else None
+
+
+def missing_key(mcfg, env):
+    """The name of the API key variable this model needs but cannot find (None when it has the key or needs none)."""
+    name = mcfg.get("api_key_env")
+    return name if name and not (env.get(name) or "").strip() else None
+
+
+def missing_key_help(name, cfg=None):
+    """Where to save the missing key. Only called when the key was looked for and not found, so a key that exists never gets this."""
+    return ("the API key %s is not set. Save it as the line  %s=your-key  in %s (qcode reads that file by itself; "
+            "chmod 600 it), or export %s in the shell, then restart qcode. In a terminal qcode asks for the key and saves it there."
+            % (name, name, tilde(keys_file()), name))

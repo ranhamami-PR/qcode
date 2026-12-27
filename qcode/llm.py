@@ -273,6 +273,9 @@ class Cancelled(LLMError):
 
 
 def stream_chat(mcfg, messages, tools, api_key=None, cancel=None):
+    if mcfg.get("api_key_env") and not (api_key or "").strip():
+        from .config import missing_key_help
+        raise LLMError("no API key for this model: " + missing_key_help(mcfg["api_key_env"]))
     gen = (_ollama if mcfg["provider"] == "ollama" else _openai)(mcfg, messages, tools, api_key)
     try:
         for item in gen:
