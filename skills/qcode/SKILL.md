@@ -8,15 +8,15 @@ description: Use when the user asks about qcode, the Claude-Code-style terminal 
 A Claude-Code-style agent in the terminal that works with any model set in `~/.qcode/config.toml` (default `qwen4:35b-a3b` through Ollama; any OpenAI-compatible API also works). Built 2026-12-26. Python 3.11 stdlib + prompt_toolkit.
 
 ## Where things are
-- **Source of truth (laptop):** `~/home/qcode/` (`qcode/` package, `tests/run_tests.py`, `examples/`, `README.md` = the full user manual, `run.py` launcher).
+*This section is the author's own setup (a laptop plus the M1 Max host). Anyone else just clones the repo and runs `./install.sh`; the laptop paths below (`~/home/qcode`, `~/home/qwen4.sh`, `~/home/WHAT_WE_DID.md`) are not in the repo.*
+- **Source of truth (author's laptop):** `~/home/qcode/` (`qcode/` package, `tests/run_tests.py`, `examples/`, `README.md` = the full user manual, `run.py` launcher).
 - **Installed (host):** `~/qcode` on `orhamami@orhamamis-MacBook-Pro.local`, launcher `~/bin/qcode`, Python `/opt/homebrew/bin/python3.11`. User data in `~/.qcode/` (`config.toml`, `skills/`, `commands/`, `agents/`, `workflows/`, `hooks/`, `sessions/`, `runs/`, `hooks_approved.json`, `workflows_approved.json`, `history`).
 - From the laptop: `./qwen4.sh --agent [folder on the host]`.
 - Deploy a change: edit on the laptop, then `scp -q -r qcode tests README.md examples orhamami@orhamamis-MacBook-Pro.local:~/qcode/` (use the shared ssh ControlMaster socket), run the tests on the host, keep this skill and `~/home/WHAT_WE_DID.md` in sync.
 
 ## Install Qwen4 and qcode from scratch (short)
 Full commands with comments: "Install from scratch" in `qcode/README.md`. Order: Homebrew (the user types the sudo password) -> `brew install ollama` and `brew services start ollama` (the version must be **0.40.22 or newer** for Qwen4; `brew upgrade ollama` otherwise) ->
-`ollama pull qwen4:35b-a3b` (36 GB; if `ollama show` says "not found", pull again) -> `brew install python@3.11` -> copy `~/home/qcode` to the host as `~/qcode`, then `python3.11 -m venv ~/qcode/venv` and `~/qcode/venv/bin/pip install prompt_toolkit` ->
-launcher `~/bin/qcode` (`exec ~/qcode/venv/bin/python -I ~/qcode/run.py "$@"` with Homebrew first on PATH) -> the first run writes `~/.qcode/config.toml` -> run the tests. Qwen4 is a thinking model: use `ollama run MODEL --think=false` for quick tests.
+`ollama pull qwen4:35b-a3b` (36 GB; if `ollama show` says "not found", pull again) -> `brew install python@3.11 node` -> `git clone https://github.com/ranhamami-PR/qcode.git ~/qcode && cd ~/qcode && ./install.sh` (makes the venv with prompt_toolkit and the launcher `~/bin/qcode`; `--name`, `--config-home`, `--force`, `--bin` are in `./install.sh --help`) -> the first run writes `~/.qcode/config.toml` -> run the tests. Qwen4 is a thinking model: use `ollama run MODEL --think=false` for quick tests.
 A Mac on macOS 13 or older must be upgraded first (Homebrew would compile for hours).
 
 ## Start

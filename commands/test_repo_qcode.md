@@ -68,7 +68,7 @@ Then check that nothing is left (`ls -d ~/qcode_tests ~/.qcode_tests ~/bin/qcode
 Do not delete `/tmp/qcode/aihub_mcp/` (untracked, not pushed, exists only there).
 
 ## Known gaps a new user hits (as of 2026-12-27)
-- No launcher in the repo: the 3-line `~/bin/qcode` script is written by hand (README step 4).
-- `~/bin` must be on PATH; the README step 4 uses `scp` from the author's laptop instead of `git clone`.
+- Fixed: `install.sh` now writes the launcher (the steps above still write it by hand; prefer `./install.sh --name qcode_tests --config-home ~/.qcode_tests`).
+- `~/bin` must be on PATH (`install.sh` prints the line to add if it is not).
 - No `.gitignore`: `venv/` and `__pycache__/` show as untracked in the clone.
 - `aihub_mcp/` (an MCP server for the AI Hub at 10.100.102.138:8800) is untracked in `/tmp/qcode` and intentionally not pushed.

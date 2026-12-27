@@ -4,8 +4,11 @@ A small Claude-Code-style terminal app. You tell it which model to use in a conf
 runs commands and searches the web for you, asking permission first. Written in Python (standard library plus
 `prompt_toolkit` for the prompt). Version 0.1.
 
-Source copy: `~/home/qcode/` on the laptop. Installed on the M1 Max in `~/qcode/` with its own venv and the launcher `~/bin/qcode`.
-After you change code here, copy it over: `scp -r ~/home/qcode orhamami@orhamamis-MacBook-Pro.local:` (the venv on the host is kept).
+Install: `git clone https://github.com/ranhamami-PR/qcode.git ~/qcode && cd ~/qcode && ./install.sh` (details in "Install from scratch" below). `install.sh` makes the venv
+and the launcher `~/bin/qcode`, which runs the code in the folder you cloned.
+
+*The author's own setup (users can ignore this):* the code is edited on a laptop in `~/home/qcode/` and copied to the M1 Max host with
+`scp -r ~/home/qcode orhamami@orhamamis-MacBook-Pro.local:` (the venv on the host is kept). `~/home/qwen4.sh` is a helper script on that laptop; it is not part of this repo.
 
 ## Install from scratch (Qwen4 + qcode on a Mac)
 
@@ -26,17 +29,13 @@ ollama show qwen4:35b-a3b | head           # capabilities: completion, vision, t
 ollama run qwen4:35b-a3b --think=false     # quick test; a thinking model reasons first, so a plain "1+1" takes ~25 s with thinking on
 ollama ps                                  # while loaded it should say 100% GPU
 
-# 4. qcode: Python 3.11 with prompt_toolkit in its own venv
+# 4. qcode: clone the repo, then install.sh makes the venv (with prompt_toolkit) and the `qcode` command
 brew install python@3.11
 brew install node                          # npx, which starts the MCP servers (playwright, puppeteer) from the default config
-scp -r ~/home/qcode orhamami@orhamamis-MacBook-Pro.local:          # from the laptop: puts run.py, qcode/, tests/, examples/ in ~/qcode
-python3.11 -m venv ~/qcode/venv && ~/qcode/venv/bin/pip install prompt_toolkit
-mkdir -p ~/bin
-# ~/bin/qcode is a 3-line script (make it executable and put ~/bin on PATH):
-#   #!/bin/bash
-#   export PATH="/opt/homebrew/bin:$PATH"
-#   exec "$HOME/qcode/venv/bin/python" -I "$HOME/qcode/run.py" "$@"
-chmod +x ~/bin/qcode
+git clone https://github.com/ranhamami-PR/qcode.git ~/qcode && cd ~/qcode
+./install.sh                               # writes the launcher ~/bin/qcode; it tells you if ~/bin is not on your PATH yet
+#   ./install.sh --name qcode_tests --config-home ~/.qcode_tests   # a second, separate copy (own command name and own config)
+#   ./install.sh --force                   # replace an existing launcher; --bin DIR puts it somewhere other than ~/bin
 
 # 5. The first run writes ~/.qcode/config.toml with qwen4 and gemma4 already defined (default_model = "qwen4") and the playwright and puppeteer MCP servers
 cd ~/some/project && qcode
@@ -56,7 +55,7 @@ cd ~/some/project && ~/bin/qcode                 # interactive
 ~/bin/qcode --yolo -p "run the tests and fix failures" < /dev/null   # no permission prompts (careful)
 cat error.log | ~/bin/qcode --stdin -p "explain this error"
 
-# from the laptop (also unloads other models and refuses to start while a movie renders)
+# the author's laptop helper, not in this repo (also unloads other models and refuses to start while a movie renders)
 ~/home/qwen4.sh --agent some/project             # folder is relative to the host's home folder
 ```
 
@@ -131,7 +130,7 @@ pages go through Obscura when needed), `todo_write`.
   shutdown/reboot, `curl | sh`, writing under `~/.ssh`, `~/.aws`, `~/.gnupg`, `/etc`, `/System`, `/Library`, `/usr`, `/bin`, `/sbin`,
   and reading SSH keys, `keys.env`, `.env`, `.netrc`, `*.pem`, `*.key`, `credentials`, ... (a cloud model would send them off the machine).
 - A tool the config lists under `deny` is always refused. It is not a sandbox: in `ask` mode you are the safety net, so read the preview.
-- Plain `ollama run` and AI Hub's memory rules do not apply inside qcode. Use `~/home/qwen4.sh --agent` to get them (it refuses to start
+- Plain `ollama run` and AI Hub's memory rules do not apply inside qcode. The author's laptop helper `~/home/qwen4.sh --agent` (not in this repo) gives them (it refuses to start
   during a movie render and unloads other models first).
 
 ## The prompt box and token counts
@@ -216,8 +215,8 @@ Sources: the config (yours, trusted); with `[hooks] claude_compat = true` also `
 
 ## Tests
 
-`python3 -I ~/home/qcode/tests/run_tests.py` on the laptop runs the socket-free tests (the sandbox forbids local servers).
-On the host the whole suite (200 tests, with fake Ollama/OpenAI/MCP servers) runs: `cd /tmp && /opt/homebrew/bin/python3.11 -I ~/qcode/tests/run_tests.py`.
+From the folder you cloned, the whole suite (200 tests, with fake Ollama/OpenAI/MCP servers) runs with `cd /tmp && PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3.11 -I ~/qcode/tests/run_tests.py`.
+It needs local sockets, so a sandbox that forbids local servers can only run the socket-free tests.
 The MCP client was also checked against servers built with the official `mcp` Python SDK (stdio and streamable HTTP).
 
 ## Skills and custom commands
