@@ -495,6 +495,43 @@ def c_plan(app, arg):
     return "plan mode on: the model can only look (read, search, sub-agents) and must present a plan for you to approve. /plan off leaves it."
 
 
+INIT_NEW = """Study this project and create the file {name} in the working folder: the instructions you would want at the start of every future session here.
+
+How:
+1. Look first, with glob, grep and read_file: README, the build and package files (pyproject.toml, package.json, Makefile, Cargo.toml, go.mod ...), the test and lint configuration, CI files, and the main source folders. Open a few central files to understand how the pieces fit.
+2. Write {name} with write_file. Keep it short and concrete (about 20 to 60 lines), in this order, leaving out any part you cannot support from the files:
+   - What the project is, in one or two sentences.
+   - Commands: build, run, lint, the whole test suite, and how to run ONE test.
+   - Architecture: the big picture and where things live, only what takes reading several files to learn.
+   - Conventions and gotchas that are not obvious (naming, style, generated files, things that must never be edited by hand).
+3. Never invent a command or a path you did not see in a file. Do not list every file, and do not repeat what the README already says; point to it instead.
+4. When done, say in two or three lines what you wrote."""
+
+INIT_UPDATE = """The file {name} already exists in the working folder: improve it instead of replacing it.
+
+How: read {name}, then look at the project with glob, grep and read_file (README, build and package files, test configuration, CI, the main source folders) and check each statement against what you find.
+Fix what is wrong or out of date, add the important commands (build, lint, the test suite, running one test) and the architecture notes that are missing, and shorten what is padding. Keep everything the user clearly wrote for a reason.
+Use edit_file for small changes. Never invent a command or a path you did not see in a file. When done, say in two or three lines what you changed."""
+
+
+@command("init", "Have the model study this folder and write the project instructions file (QCODE.md) that every future session reads", "[file name]")
+def c_init(app, arg):
+    from .agent import PROJECT_FILES
+    a = app.agent
+    if a.perms.mode == "plan":
+        return "plan mode is read-only: leave it first (/plan off), then run /init"
+    if arg and (("/" in arg) or arg.startswith(".") or not arg.endswith(".md")):
+        return "give a plain file name ending in .md (for example QCODE.md or CLAUDE.md); it is written in the working folder"
+    name = arg or next((n for n in PROJECT_FILES if (a.ctx.cwd / n).is_file()), PROJECT_FILES[0])
+    exists = (a.ctx.cwd / name).is_file()
+    app.ui.info("%s %s in %s" % ("improving" if exists else "creating", name, a.ctx.cwd))
+    status = a.run_turn((INIT_UPDATE if exists else INIT_NEW).format(name=name))
+    a.messages[0] = {"role": "system", "content": a.system_prompt()}        # the new file is part of the instructions from now on
+    if status == "ok" and (a.ctx.cwd / name).is_file():
+        return "%s is in place and is read at the start of every session in this folder (it is also used by Claude Code if it is named CLAUDE.md)." % name
+    return None
+
+
 @command("think", "Turn the model's thinking on or off (Ollama models)", "[off|on|low|medium|high]", choices=lambda app: ["off", "on", "low", "medium", "high"])
 def c_think(app, arg):
     m = app.agent.mcfg

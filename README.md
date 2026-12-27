@@ -108,6 +108,7 @@ Type `/` and a menu opens with every command and its description; keep typing to
 | `/agents [name\|reload]` | the sub-agents the model can start with the task tool; show one |
 | `/hooks [approve\|reload]` | the hooks (your commands that run before/after tool calls ...); approve a project's hooks |
 | `/plan [what to plan\|off]` | plan mode: the model may only look, then presents a plan for you to approve |
+| `/init [file.md]` | the model studies the folder and writes (or improves) the project instructions file, QCODE.md by default |
 | `/exit` | quit |
 
 Also: `!command` runs a shell command yourself · Alt+Enter (or Ctrl+J) inserts a new line · Ctrl+C stops the model or a running
@@ -147,6 +148,13 @@ Folder: ~/project
 Local models cost nothing, so qcode counts **tokens** and not dollars. "in" is the prompt (it repeats the history on every step), "out" is what the model wrote. The daily totals per model are kept in `~/.qcode/usage.json`
 (mode 600, 40 days) and `/usage` shows them. The folder is the one qcode was started in (`--cwd` changes it). The mode is coloured: grey ask, green auto-edit, orange yolo, blue plan.
 `tests/render_check.py` starts qcode in a pseudo-terminal and prints what it draws (run it on the host).
+
+## /init: project instructions
+
+`/init` makes the model study the working folder (README, build and package files, test and CI configuration, the main source folders) and write the instructions file that qcode reads at the start of every session here:
+what the project is, the commands (build, lint, the whole test suite, ONE test), the architecture that takes several files to learn, and the gotchas. If `QCODE.md`, `CLAUDE.md` or `AGENTS.md` already exists it is improved, not replaced
+(checked against the code, stale lines fixed, the user's own notes kept). `/init CLAUDE.md` picks the file name (a plain `.md` name, written in the working folder). The write goes through the normal permission rules, so in ask mode you see the file before it is written;
+plan mode refuses (leave it with `/plan off`). The new file is part of the instructions straight away, no restart. Built-in commands run in the interactive prompt; `qcode -p "/init"` would run a custom command named init if you have one in `~/.claude/commands`.
 
 ## Plan mode
 
@@ -206,7 +214,7 @@ Sources: the config (yours, trusted); with `[hooks] claude_compat = true` also `
 ## Tests
 
 `python3 -I ~/home/qcode/tests/run_tests.py` on the laptop runs the socket-free tests (the sandbox forbids local servers).
-On the host the whole suite (195 tests, with fake Ollama/OpenAI/MCP servers) runs: `cd /tmp && /opt/homebrew/bin/python3.11 -I ~/qcode/tests/run_tests.py`.
+On the host the whole suite (200 tests, with fake Ollama/OpenAI/MCP servers) runs: `cd /tmp && /opt/homebrew/bin/python3.11 -I ~/qcode/tests/run_tests.py`.
 The MCP client was also checked against servers built with the official `mcp` Python SDK (stdio and streamable HTTP).
 
 ## Skills and custom commands
@@ -417,7 +425,7 @@ An agent step outside a group can also say `subagent = "NAME"`. One local model 
 **Not in workflows yet:** calling one workflow from another, `if` conditions beyond routes, and scheduling (use cron or Jenkins to call `qcode -w`).
 
 ## Not built yet (the places to add it)
-- **Project memory:** `CLAUDE.md` / `QCODE.md` / `AGENTS.md` in the working folder are read into the system prompt (done). Not built: a command that writes notes into it (`/init`, `#` shortcuts).
+- **Project memory:** `QCODE.md` / `CLAUDE.md` / `AGENTS.md` in the working folder are read into the system prompt, and `/init` writes or improves one (done). Not built: `#` shortcuts that append a note to it.
 - Markdown rendering of answers, pasting an image from the clipboard (qcode runs over ssh on the host, so the picture must be a file there).
 - `prompt_toolkit` is needed for the popup menu; without it qcode falls back to a plain prompt.
 

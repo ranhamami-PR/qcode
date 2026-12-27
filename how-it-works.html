@@ -282,11 +282,21 @@
   <h2><span class="step-num">2</span> Starting Up</h2>
   <p>When you run <code>qcode</code> in a terminal:</p>
   <ol style="margin-left:1.5rem; margin-bottom:1rem;">
-    <li><strong>Launcher</strong> &mdash; <code>run.py</code> adds the project folder to <code>sys.path</code> and calls <code>qcode.main.main()</code>.</li>
+    <li><strong>Launcher</strong> &mdash; <code>python3 -I run.py</code> (the <code>qcode</code> command is a 3-line script that does this). <code>-I</code> keeps your current folder off Python's import path, because that folder holds files the model touches. <code>run.py</code> adds only qcode's own folder to <code>sys.path</code> and calls <code>qcode.main.main()</code>.</li>
     <li><strong>Config</strong> &mdash; reads <code>~/.qcode/config.toml</code>: which model to use, API keys (from environment or <code>env_files</code>), permission mode, UI preferences.</li>
     <li><strong>Registry build</strong> &mdash; scans for skills, custom commands, hooks, sub-agents, and MCP server definitions from your folders and the project.</li>
     <li><strong>UI</strong> &mdash; opens the prompt box (built with <code>prompt_toolkit</code>) with status lines showing model, session tokens, folder, and permission mode.</li>
   </ol>
+  <h3>The prompt box and token counts</h3>
+  <p>The input sits at the bottom of the window between two rules, like Claude Code. Before each prompt qcode asks the terminal where the cursor is and moves it down, so the box always ends at the bottom row and the conversation stays above it.</p>
+  <pre><code>&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;
+&rsaquo;
+&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;
+Now: qwen4 (qwen4:35b-a3b) &middot; session 13.5k tokens (12.3k in, 1.2k out) &middot; context 2% (0.8k/32.8k)
+Today: 48.2k tokens &middot; resets in 6h &middot; mostly qwen4 (46.1k)
+Folder: ~/project
+&#9656; ask mode (shift+tab to cycle) &middot; / for commands &middot; ctrl+d to exit</code></pre>
+  <p>A local model costs nothing, so qcode counts <strong>tokens</strong>, not dollars. &ldquo;in&rdquo; is the prompt (it repeats the history on every step), &ldquo;out&rdquo; is what the model wrote. Daily totals per model are kept in <code>~/.qcode/usage.json</code>; <code>/usage</code> shows them. The mode name is coloured: grey ask, green auto-edit, orange yolo, blue plan.</p>
   <pre><code>$ qcode                          # interactive chat
 $ qcode -p "what does main.py do?"   # one-shot: print answer and exit
 $ qcode -w fix-tests --yes           # run a workflow pipeline</code></pre>
@@ -368,13 +378,15 @@ $ qcode -w fix-tests --yes           # run a workflow pipeline</code></pre>
     <tr><td>bash</td><td>Run a shell command (120 s timeout, secrets removed)</td><td>Yes (in ask mode)</td></tr>
     <tr><td>web_fetch</td><td>Download a web page as plain text</td><td>Yes (in ask mode)</td></tr>
     <tr><td>skill</td><td>Load a skill's full instructions</td><td>No</td></tr>
-    <tr><td>task</td><td>Hand a job to a sub-agent</td><td>No (sub-agent has its own rules)</td></tr>
+    <tr><td>task</td><td>Hand a job to a sub-agent</td><td>No (every tool the sub-agent uses is checked on its own)</td></tr>
+    <tr><td>exit_plan_mode</td><td>Plan mode only: show the finished plan for your approval</td><td>No (you answer y / a / n)</td></tr>
+    <tr><td>MCP tools</td><td><code>mcp__SERVER__TOOL</code> from your MCP servers</td><td>Yes (in ask mode)</td></tr>
   </table>
 
   <h3>How edit_file works (the safest edit tool)</h3>
   <ul>
     <li>The model must have <strong>read the file first</strong> in the same conversation.</li>
-    <li>The file must be <strong>unchanged</strong> since it was read (qcode checks the content hash).</li>
+    <li>The file must be <strong>unchanged</strong> since it was read (qcode compares the file's modification time with the moment it was read).</li>
     <li>You get a <strong>diff preview</strong> before the edit is applied.</li>
     <li>Replaces an <em>exact</em> block of text &mdash; no fuzzy matching, no surprises.</li>
   </ul>
@@ -406,10 +418,14 @@ $ qcode -w fix-tests --yes           # run a workflow pipeline</code></pre>
   <div class="card">
     <div class="card-title"><span class="badge plan">plan</span> &nbsp;Read-only exploration</div>
     <p style="margin:0">The model may only look (read, glob, grep, web fetch, skills, sub-agents). It explores,
-    then presents a numbered plan for you to approve before anything changes.</p>
+    then presents a numbered plan for you to approve before anything changes. Start it with <code>/plan</code>
+    (<code>/plan fix the bug</code> sends the task too, <code>/plan off</code> leaves), <code>qcode --mode plan</code>, or Shift+Tab.
+    The permission rules refuse every change in this mode, even if a hook or an <code>allowed-tools</code> grant would allow it.</p>
+    <p style="margin:0.6rem 0 0">When the plan is ready you answer <code>y</code> (run it, asking per change), <code>a</code> (run it with file edits allowed in the folder),
+    or <code>n</code> / type what to change (it stays in plan mode and revises). Without a terminal, such as <code>qcode -p</code>, the plan is simply the answer. Sub-agents started in plan mode are read-only too.</p>
   </div>
 
-  <p>Press <strong>Shift+Tab</strong> to cycle modes, or use <code>/permissions</code>.</p>
+  <p>Press <strong>Shift+Tab</strong> to cycle modes (ask, auto-edit, yolo, plan), or use <code>/permissions</code>.</p>
 </section>
 
 <!-- ============================================================ -->
@@ -461,10 +477,16 @@ $ qcode -w fix-tests --yes           # run a workflow pipeline</code></pre>
     <tr><td>UserPromptSubmit</td><td>When you send a message &mdash; can block or add context</td></tr>
     <tr><td>Stop / SubagentStop</td><td>When the model is about to finish &mdash; can force it to keep working</td></tr>
     <tr><td>SessionStart</td><td>On startup, resume, or <code>/clear</code></td></tr>
-    <tr><td>Notification</td><td>When a permission question is about to be asked</td></tr>
+    <tr><td>PreCompact</td><td>Before the conversation is summarised to free context</td></tr>
+    <tr><td>Notification</td><td>When a permission question is about to be asked (e.g. send a desktop notification)</td></tr>
   </table>
-  <p>Configured in <code>~/.qcode/config.toml</code> under <code>[[hooks.PreToolUse]]</code> etc.
-  A hook can <strong>never</strong> override the built-in safety blocks.</p>
+  <pre><code>[[hooks.PreToolUse]]
+matcher = "bash"                   # regex over the tool name; Claude names (Bash|Edit) work too
+command = "~/.qcode/hooks/guard.sh"</code></pre>
+  <p>The hook gets a JSON description of the event on stdin and answers with an exit code (<strong>2 = block</strong>, stderr goes to the model) or JSON
+  (<code>permissionDecision</code> allow / deny / ask, <code>additionalContext</code>). Any other failure is only a warning.
+  Configured in <code>~/.qcode/config.toml</code>; a project's own hooks (<code>.qcode/hooks.toml</code>) run only after <code>/hooks approve</code>. <code>/hooks</code> lists them, <code>--no-hooks</code> turns them off.
+  A hook can <strong>never</strong> override the built-in safety blocks. Hooks also run for sub-agents.</p>
 </section>
 
 <!-- ============================================================ -->
@@ -491,18 +513,45 @@ $ qcode -w fix-tests --yes           # run a workflow pipeline</code></pre>
     retries, and limits are fixed in TOML &mdash; the model only gets narrow jobs per step, and shell steps skip
     the model entirely.
   </p>
-  <pre><code># ~/.qcode/workflows/fix-tests.toml
+  <pre><code># ~/.qcode/workflows/fix-tests.toml (shortened)
 [[steps]]
 id = "tests"
-shell = "python3 -m unittest discover"    # no model needed
-on_fail = "fix"                           # go to the "fix" step if tests fail
+shell = "python3 -m unittest discover -q 2>&amp;1"   # no model needed; exit code 0 = pass
+on_fail = "fix"                                  # go to the "fix" step if the tests fail
+next = "report"
 
 [[steps]]
 id = "fix"
-agent = "qwen4"                           # model step: fix the code
-next = "tests"                            # re-run tests after fixing
-max_retries = 3</code></pre>
-  <p>Run with <code>qcode -w fix-tests --yes</code> or <code>/workflow fix-tests</code> inside qcode.</p>
+agent = """The tests are failing:
+${tests.output}
+Find the cause and fix it with the smallest change."""     # the prompt for the model
+tools = ["Read", "Grep", "Glob", "Edit"]         # the model may use only these here
+allow = ["Edit"]                                 # edits run without asking (needed when nobody can answer)
+max_visits = 3                                   # three rounds at most
+on_exhausted = "gave_up"
+next = "tests"                                   # then the tests run again</code></pre>
+  <p>Run with <code>qcode -w fix-tests --yes</code> or <code>/workflow fix-tests</code> inside qcode. Values from earlier steps (<code>${tests.output}</code>) are inserted as one quoted word in shell steps, so they can never become commands.
+  A workflow from a project folder must be approved (<code>/workflow approve</code>) first. Every run is logged in <code>~/.qcode/runs</code> and <code>--resume-run</code> continues one that stopped.</p>
+
+  <h3>Parallel steps</h3>
+  <p>A step with <code>[[steps.parallel]]</code> branches (each a shell command or a model task) runs them <strong>at the same time</strong>.
+  <code>join = "all"</code> needs every branch to succeed, <code>"any"</code> stops the others after the first success; <code>fail_fast</code> stops them after the first failure; <code>max_parallel</code> limits how many run together.
+  Each model branch gets a fresh conversation and may use a sub-agent&rsquo;s instructions with <code>subagent = "explore"</code>.</p>
+  <pre><code>[[steps]]
+id = "checks"
+join = "all"
+[[steps.parallel]]
+id = "lint"
+shell = "ruff check ."
+[[steps.parallel]]
+id = "review"
+agent = "Review the diff for bugs"
+subagent = "explore"
+
+[[steps]]
+id = "after"
+shell = "echo ${checks.lint.status} ${checks.review.output}"</code></pre>
+  <p>Later steps read <code>${STEP.BRANCH.output}</code> or the combined <code>${STEP.output}</code>. A branch cannot read its siblings (they run together); that is an error when the file loads. Ctrl+C stops every branch.</p>
 </section>
 
 <!-- ============================================================ -->
@@ -539,6 +588,57 @@ max_retries = 3</code></pre>
 
 <!-- ============================================================ -->
 <section>
+  <h2><span class="step-num">13</span> Image Input</h2>
+  <p>
+    Models that can see (Ollama reports it: <code>qwen4:35b-a3b</code> and <code>gemma4:26b</code> can; <code>gpt-oss</code> and <code>deepseek-r1</code> cannot.
+    For an OpenAI-compatible model set <code>vision = true</code> in its config table) can be given pictures:
+  </p>
+  <ul>
+    <li>Mention a file in your message: <code>what is wrong in @shot.png</code>, or a path typed or dropped with quotes or escaped spaces. In scripts: <code>qcode -p "describe it" -i shot.png</code>.</li>
+    <li>The model can also look at a picture itself with the <code>view_image</code> tool (a screenshot it made, a generated image). The picture arrives as the next message.</li>
+    <li>PNG and JPEG go as they are (files over 3 MB are scaled down); GIF, WebP, BMP, TIFF and HEIC are converted to JPEG with macOS <code>sips</code>. Secret-looking paths and files over 25 MB are refused.</li>
+    <li>The conversation stores only the file's <em>path</em>, so saved sessions stay small. Only the pictures of the last two picture messages are sent again with each request (each costs about 1,000 tokens of context); older ones become a short note.</li>
+    <li>A model that cannot see gets a note instead, and qcode says so. qcode runs on the machine where you start it, so the picture must be a file there.</li>
+  </ul>
+</section>
+
+<!-- ============================================================ -->
+<section>
+  <h2><span class="step-num">14</span> <code>/init</code>: Project Instructions</h2>
+  <p>
+    qcode reads <code>QCODE.md</code> (or <code>CLAUDE.md</code> / <code>AGENTS.md</code>) from the working folder into the system prompt at every start.
+    <code>/init</code> makes the model write it for you: it studies the README, build and package files, test and CI configuration and the main source folders, then writes the commands
+    (build, lint, the whole test suite, how to run <em>one</em> test), the architecture that takes several files to learn, and the gotchas. It must not invent a command or a path it did not see in a file.
+  </p>
+  <ul>
+    <li>If an instructions file already exists it is <strong>improved, not replaced</strong>: each line is checked against the code, stale lines are fixed, your own notes are kept.</li>
+    <li><code>/init CLAUDE.md</code> chooses the file name (a plain <code>.md</code> name, written in the working folder).</li>
+    <li>The write goes through the normal permission rules, so in ask mode you see the file first. Plan mode refuses. The new file is used immediately, no restart.</li>
+  </ul>
+</section>
+
+<!-- ============================================================ -->
+<section>
+  <h2><span class="step-num">15</span> Commands at a Glance</h2>
+  <p>Type <code>/</code> in the prompt to open the menu; keep typing to filter.</p>
+  <table>
+    <tr><th>Command</th><th>What it does</th></tr>
+    <tr><td>/plan [task|off]</td><td>Plan mode: read-only until you approve a plan</td></tr>
+    <tr><td>/permissions [mode]</td><td>Show or set ask / auto-edit / yolo / plan</td></tr>
+    <tr><td>/agents [name]</td><td>List the sub-agents or show one (also <code>/list-agent</code>)</td></tr>
+    <tr><td>/hooks [approve|reload]</td><td>List the hooks; approve a project&rsquo;s hooks</td></tr>
+    <tr><td>/init [file.md]</td><td>Write or improve the project instructions file</td></tr>
+    <tr><td>/workflow [name args]</td><td>Run, show, approve or resume a workflow</td></tr>
+    <tr><td>/skills, /mcp</td><td>Skills and custom commands; MCP servers</td></tr>
+    <tr><td>/sessions, /resume, /rename, /export</td><td>Saved conversations</td></tr>
+    <tr><td>/model, /think, /compact, /clear</td><td>Switch model, thinking level, summarise the history, start fresh</td></tr>
+    <tr><td>/usage, /status, /tools, /config</td><td>Tokens (session and today), state, tool permissions, config file</td></tr>
+  </table>
+  <p><code>!cmd</code> runs a shell command yourself, <code>@path</code> attaches a file, Alt+Enter inserts a new line, Ctrl+C stops the model, Ctrl+D quits.</p>
+</section>
+
+<!-- ============================================================ -->
+<section>
   <h2>Architecture at a Glance</h2>
   <div class="card" style="font-family: monospace; font-size: 0.85rem; line-height: 1.8; white-space: pre; overflow-x: auto;">
 +------------------+     +---------------------+     +------------------+
@@ -554,6 +654,7 @@ max_retries = 3</code></pre>
                          |  workflows.py       |
                          |  mcp.py             |
                          |  agents.py          |
+                         |  commands.py        |
                          |  ui.py              |
                          |  config.py          |
                          |  usage.py           |

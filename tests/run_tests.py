@@ -3638,5 +3638,59 @@ class UsageTests(unittest.TestCase):
         self.assertEqual(buf.getvalue(), "")                         # not a tty: nothing printed
 
 
+# ---------------------------------------------------------------------------------------------- /init
+class InitCommandTests(unittest.TestCase):
+    def setUp(self):
+        self.f = Fake("ollama")
+        self.addCleanup(self.f.close)
+        self.dir = Path(tempfile.mkdtemp(prefix="qcode_init_"))
+        self.addCleanup(lambda: __import__("shutil").rmtree(self.dir, ignore_errors=True))
+        self.agent, self.out, self.err = make_agent(self.f, mode="yolo", cwd=self.dir)
+        self.app = type("A", (), {"agent": self.agent, "cfg": self.agent.cfg, "ui": self.agent.ui})()
+
+    def init(self, arg=""):
+        return commands.REGISTRY["init"].fn(self.app, arg)
+
+    def test_creates_qcode_md_and_the_next_system_prompt_contains_it(self):
+        (self.dir / "README.md").write_text("# demo\n")
+        self.f.script += [ollama_call("write_file", {"path": "QCODE.md", "content": "# demo\nRun tests: make test\n"}), ollama_text("Wrote QCODE.md.")]
+        msg = self.init()
+        self.assertIn("QCODE.md is in place", msg)
+        first = self.f.requests[0]["messages"][-1]["content"]
+        self.assertIn("create the file QCODE.md", first)
+        self.assertIn("Never invent a command", first)
+        self.assertEqual((self.dir / "QCODE.md").read_text(), "# demo\nRun tests: make test\n")
+        self.assertIn("Run tests: make test", self.agent.messages[0]["content"])          # read from now on, without restarting
+
+    def test_an_existing_file_is_improved_not_replaced(self):
+        (self.dir / "CLAUDE.md").write_text("old notes\n")
+        self.f.script += [ollama_text("Nothing to change.")]
+        self.init()
+        first = self.f.requests[0]["messages"][-1]["content"]
+        self.assertIn("CLAUDE.md already exists", first)
+        self.assertIn("improve it instead of replacing it", first)
+        self.assertEqual((self.dir / "CLAUDE.md").read_text(), "old notes\n")
+
+    def test_a_chosen_name_and_bad_names(self):
+        self.f.script += [ollama_text("ok")]
+        self.init("AGENTS.md")
+        self.assertIn("create the file AGENTS.md", self.f.requests[0]["messages"][-1]["content"])
+        for bad in ("../x.md", "a/b.md", ".hidden.md", "notes.txt"):
+            self.assertIn("plain file name", self.init(bad))
+        self.assertEqual(len(self.f.requests), 1)
+
+    def test_plan_mode_refuses_without_asking_the_model(self):
+        self.agent.perms.set_mode("plan")
+        self.assertIn("plan mode is read-only", self.init())
+        self.assertEqual(self.f.requests, [])
+
+    def test_the_write_still_needs_permission_outside_yolo(self):
+        a, out, err = make_agent(self.f, mode="ask", interactive=False, cwd=self.dir)
+        app = type("A", (), {"agent": a, "cfg": a.cfg, "ui": a.ui})()
+        self.f.script += [ollama_call("write_file", {"path": "QCODE.md", "content": "x"}), ollama_text("could not write")]
+        commands.REGISTRY["init"].fn(app, "")
+        self.assertFalse((self.dir / "QCODE.md").exists())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
