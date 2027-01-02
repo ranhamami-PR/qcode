@@ -22,11 +22,12 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from . import __version__
 from . import config as cfgmod
 from .tools import ToolError
 
 PROTOCOL = "2025-06-18"
-CLIENT_INFO = {"name": "qcode", "version": "0.1"}
+CLIENT_INFO = {"name": "qcode", "version": __version__}
 # the only variables a stdio server inherits from qcode's own environment (secrets are NOT among them; give a server what it needs in "env")
 BASE_ENV = ("PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TERM", "TMPDIR", "TZ", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
             "http_proxy", "https_proxy", "no_proxy", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "NODE_EXTRA_CA_CERTS")

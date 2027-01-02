@@ -13,6 +13,7 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from . import __version__
 from .agent import Agent
 from .ui import UI
 
@@ -73,7 +74,7 @@ class Server:
             return None                       # notifications/initialized, notifications/cancelled: nothing to do
         try:
             if method == "initialize":
-                res = {"protocolVersion": PROTOCOL, "capabilities": {"tools": {}}, "serverInfo": {"name": "qcode", "version": "0.1"},
+                res = {"protocolVersion": PROTOCOL, "capabilities": {"tools": {}}, "serverInfo": {"name": "qcode", "version": __version__},
                        "instructions": "qcode agent: call ask_agent with a self-contained prompt."}
             elif method == "ping":
                 res = {}

@@ -4,7 +4,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import commands
+from . import __version__ as VERSION, build, commands
 from . import config as cfgmod
 from . import sessions
 from . import skills as skillmod
@@ -13,8 +13,6 @@ from . import usage
 from . import workflows as wfmod
 from .agent import Agent
 from .ui import UI
-
-VERSION = "0.1"
 
 
 class App:
@@ -97,7 +95,7 @@ def pad_to_bottom(ui):
 def interactive(app):
     ui, cfg = app.ui, app.cfg
     m = app.agent.mcfg
-    ui.say(ui.c("1", "qcode %s" % VERSION) + "  ·  model " + ui.c("36", app.agent.model_name) +
+    ui.say(ui.c("1", "qcode %s" % build()) + "  ·  model " + ui.c("36", app.agent.model_name) +
            " (%s via %s)  ·  folder %s" % (m["model"], m["provider"], usage.short_path(app.agent.ctx.cwd)))
     ui.say(ui.c("2", "Type / for commands, !cmd for a shell command, Alt+Enter for a new line, Ctrl+D to exit. Config: %s" % cfg["_path"]))
     if getattr(app, "notice", None):
@@ -211,7 +209,7 @@ def main(argv=None):
     ap.add_argument("--version", action="store_true")
     a = ap.parse_args(argv)
     if a.version:
-        print("qcode " + VERSION)
+        print("qcode " + build())
         return 0
     try:
         cfg = cfgmod.load(a.config)
