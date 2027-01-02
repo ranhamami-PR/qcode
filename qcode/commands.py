@@ -274,16 +274,26 @@ def c_skills(app, arg):
 def _mcp_choices(app):
     m = app.agent.mcp
     return (["tools", "reload", "restart"] + ["tools " + n for n in m.servers] + ["restart " + n for n in m.servers]
+            + ["enable " + n for n, s in m.servers.items() if s.state == "disabled"]
+            + ["disable " + n for n, s in m.servers.items() if s.state != "disabled"]
             + ["approve " + s.name for s in m.pending()])
 
 
-@command("mcp", "MCP servers: status, tools, approve a project server, restart, reload", "[tools|approve|restart|reload] [name]", choices=_mcp_choices)
+@command("mcp", "MCP servers: status, enable/disable, tools, approve a project server, restart, reload", "[enable|disable|tools|approve|restart|reload] [name]", choices=_mcp_choices)
 def c_mcp(app, arg):
     from .mcp import McpError
     m = app.agent.mcp
     sub, _, rest = arg.partition(" ")
     rest = rest.strip()
     try:
+        if sub in ("enable", "disable"):
+            if not rest:
+                return "use: /mcp %s NAME   (or /mcp %s all)" % (sub, sub)
+            for n in (list(m.servers) if rest in ("all", "*") else [rest]):
+                getattr(m, sub)(n)
+            if sub == "enable":
+                m.wait_ready()
+            return "%sd %s (saved: stays this way next time)" % (sub, rest)
         if sub == "approve":
             m.approve(rest)
             return "approved %s: starting it (the approval is tied to its exact definition; if the file changes you will be asked again)" % rest
@@ -302,7 +312,7 @@ def c_mcp(app, arg):
                     lines.append("  %-44s %s" % (pub, (t.get("description") or "").strip().splitlines()[0][:70] if (t.get("description") or "").strip() else ""))
             return "\n".join(lines) or "no MCP tools%s" % (" for %s" % rest if rest else "")
         elif sub:
-            return "use: /mcp   /mcp tools [server]   /mcp approve NAME   /mcp restart [NAME]   /mcp reload"
+            return "use: /mcp   /mcp enable|disable NAME|all   /mcp tools [server]   /mcp approve NAME   /mcp restart [NAME]   /mcp reload"
     except McpError as e:
         return str(e)
     if not m.servers:
@@ -313,6 +323,8 @@ def c_mcp(app, arg):
         kind = s.conf["type"] if s.conf else "?"
         if s.state == "ready":
             detail = "%d tools, %d prompts%s" % (len(s.tools), len(s.prompts), ", resources" if s.resources_ok else "")
+        elif s.state == "disabled":
+            detail = "off (no memory or tokens used). Turn on: /mcp enable %s" % s.name
         elif s.state == "pending approval":
             detail = "NOT STARTED: runs `%s`, from %s. If you trust it: /mcp approve %s" % (s.describe(), s.origin, s.name)
         else:

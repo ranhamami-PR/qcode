@@ -505,9 +505,55 @@ class McpManager:
             else:
                 if s.conf["missing"]:
                     s.error = "unset variables: %s" % ", ".join(sorted(set(s.conf["missing"])))
-                if not trusted and approved.get(key) != config_hash(raw):
-                    s.state = "pending approval"
+                s.state = self._initial_state(s, approved)
             self.servers[name] = s
+
+    def _enabled_map(self):
+        try:
+            data = json.loads((cfgmod.CONFIG_DIR / "mcp_enabled.json").read_text())
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def is_enabled(self, name):
+        """Servers are off unless you turned them on with /mcp enable (or [mcp] default_enabled = true)."""
+        return bool(self._enabled_map().get(name, self.mc.get("default_enabled", False)))
+
+    def _initial_state(self, s, approved):
+        if not self.is_enabled(s.name):
+            return "disabled"            # never started: costs no memory and none of its tools reach the model
+        if not s.trusted and approved.get(s.key) != config_hash(s.raw):
+            return "pending approval"
+        return "starting"
+
+    def _set_enabled(self, name, value):
+        p = cfgmod.CONFIG_DIR / "mcp_enabled.json"
+        data = self._enabled_map()
+        data[name] = value
+        cfgmod.CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(data, indent=2))
+
+    def enable(self, name):
+        s = self.servers.get(name)
+        if s is None:
+            raise McpError("no server named %r" % name)
+        self._set_enabled(name, True)
+        if s.state == "disabled":
+            s.launched, s.error = False, ""
+            s.state = self._initial_state(s, self._approved())
+            self.start()
+
+    def disable(self, name):
+        s = self.servers.get(name)
+        if s is None:
+            raise McpError("no server named %r" % name)
+        self._set_enabled(name, False)
+        self._stop(s)
+        s.tools, s.prompts, s.client, s.transport, s.resources_ok, s.error, s.launched = [], [], None, None, False, "", False
+        if s.conf is not None:
+            s.state = "disabled"
+        self._rebuild()
+
 
     def pending(self):
         return [s for s in self.servers.values() if s.state == "pending approval"]
@@ -598,11 +644,10 @@ class McpManager:
         for n in names:
             s = self.servers[n]
             s.tools, s.prompts, s.client, s.transport, s.resources_ok, s.error, s.launched = [], [], None, None, False, "", False
-            s.state = "failed" if s.conf is None else "starting"
             if s.conf is None:
-                s.error = "the definition is not usable (see /mcp reload after fixing the file)"
-            elif not s.trusted and approved.get(s.key) != config_hash(s.raw):
-                s.state = "pending approval"
+                s.state, s.error = "failed", "the definition is not usable (see /mcp reload after fixing the file)"
+            else:
+                s.state = self._initial_state(s, approved)
         self._rebuild()
         self.start()
 

@@ -90,7 +90,7 @@ def make_agent(fake, mode="yolo", interactive=False, answers=None, models=None, 
                                                           "sessions": sessions_cfg or {},
                                                           "hooks": hooks or {},
                                                           "agents": agents or {},
-                                                          "mcp": dict({"user_files": False}, **(mcp or {}))}))
+                                                          "mcp": dict({"user_files": False, "default_enabled": True}, **(mcp or {}))}))
     cfg["_path"] = "test"
     out, err = io.StringIO(), io.StringIO()
     ui = UI(interactive=interactive, color=False, out=out, err=err)
@@ -908,7 +908,7 @@ class McpCase(unittest.TestCase):
     """Base class: builds a manager around a config and closes the servers afterwards."""
 
     def setUp(self):
-        for f in ("mcp.json", "mcp_approved.json"):
+        for f in ("mcp.json", "mcp_approved.json", "mcp_enabled.json"):
             try:
                 (cfgmod.CONFIG_DIR / f).unlink()
             except OSError:
@@ -918,7 +918,7 @@ class McpCase(unittest.TestCase):
 
     def manager(self, servers=None, start=True, wait=True, env=None, **mcp):
         cfg = cfgmod.validate(cfgmod._merge(cfgmod.DEFAULTS, {"models": {"a": {"provider": "ollama", "model": "x"}},
-                                                              "mcp": dict({"servers": servers or {}, "user_files": True, "startup_timeout": 10, "call_timeout": 10}, **mcp)}))
+                                                              "mcp": dict({"servers": servers or {}, "user_files": True, "default_enabled": True, "startup_timeout": 10, "call_timeout": 10}, **mcp)}))
         cfg["_path"] = "test.toml"
         m = M.McpManager(cfg, dict(os.environ, **(env or {})), self.cwd, self.ui, home=self.home)
         self.addCleanup(m.close)
@@ -929,7 +929,56 @@ class McpCase(unittest.TestCase):
         return m
 
 
+class ServeTests(unittest.TestCase):
+    def test_protocol_and_ask(self):
+        from qcode import serve
+        cfg = cfgmod.validate(cfgmod._merge(cfgmod.DEFAULTS, {"models": {"a": {"provider": "ollama", "model": "x"}}}))
+        srv = serve.Server(cfg, {}, Path(tempfile.mkdtemp()))
+        srv.ask = lambda prompt, session="": ("answer to " + prompt + "/" + session, False)
+        init = srv.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+        self.assertEqual(init["result"]["serverInfo"]["name"], "qcode")
+        self.assertIsNone(srv.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}))
+        self.assertEqual([x["name"] for x in srv.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]], ["ask_agent"])
+        r = srv.handle({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "ask_agent", "arguments": {"prompt": "hi", "session": "s"}}})
+        self.assertEqual(r["result"]["content"][0]["text"], "answer to hi/s")
+        self.assertFalse(r["result"]["isError"])
+        bad = srv.handle({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "nope"}})
+        self.assertIn("error", bad)
+        self.assertEqual(srv.handle({"jsonrpc": "2.0", "id": 5, "method": "x"})["error"]["code"], -32601)
+
+    def test_empty_prompt_is_an_error(self):
+        from qcode import serve
+        cfg = cfgmod.validate(cfgmod._merge(cfgmod.DEFAULTS, {"models": {"a": {"provider": "ollama", "model": "x"}}}))
+        self.assertEqual(serve.Server(cfg, {}, Path(tempfile.mkdtemp())).ask("  "), ("the prompt is empty", True))
+
+    def test_stdio_client_can_call_it(self):
+        """The real thing: qcode's own MCP client starts `qcode --serve` and lists the tool."""
+        cmd = {"command": sys.executable, "args": ["-I", str(Path(__file__).resolve().parent.parent / "run.py"), "--serve", "--no-hooks"],
+               "env": {"QCODE_HOME": tempfile.mkdtemp()}}
+        t = M.StdioTransport(cmd["command"], cmd["args"], dict(os.environ, **cmd["env"]), tempfile.mkdtemp())
+        c = M.McpClient("srv", t, ".")
+        try:
+            c.initialize(timeout=20)
+            self.assertEqual([x["name"] for x in c.paged("tools/list", "tools")], ["ask_agent"])
+        finally:
+            c.close()
+
+
 class McpConfigTests(McpCase):
+    def test_disabled_by_default_and_toggle(self):
+        m = self.manager({"a": stdio_server(), "b": stdio_server()}, default_enabled=False)
+        self.assertEqual({s.state for s in m.servers.values()}, {"disabled"})
+        self.assertEqual(m.tool_map, {})
+        m.enable("a"); m.wait_ready()
+        self.assertEqual((m.servers["a"].state, m.servers["b"].state), ("ready", "disabled"))
+        self.assertTrue(m.tool_map)
+        m.disable("a")
+        self.assertEqual((m.servers["a"].state, m.tool_map), ("disabled", {}))
+        m.reload(); m.wait_ready()
+        self.assertEqual(m.servers["a"].state, "disabled")          # the choice is saved
+        m.enable("a"); m.reload(); m.wait_ready()
+        self.assertEqual(m.servers["a"].state, "ready")
+
     def test_normalize(self):
         env = {"HOME_DIR": "/h", "EMPTY": ""}
         s = M.normalize("a", {"command": "npx", "args": ["-y", "${HOME_DIR}/x", "${NOPE:-dflt}"], "env": {"K": "${NOPE}", "V": "${HOME_DIR}"}}, env)

@@ -37,6 +37,7 @@ dirs = []                        # extra folders holding NAME/SKILL.md folders o
 # started after you approve it with /mcp approve NAME. Use ${VAR} for secrets; the value comes from the environment or env_files.
 enabled = true
 user_files = true
+default_enabled = false          # false: every server starts switched OFF (no memory, no tokens) until /mcp enable NAME; true: start all
 startup_timeout = 30             # seconds a server may take to answer when it starts (the first npx run can be slow)
 call_timeout = 120               # seconds one tool call may take
 
@@ -172,7 +173,7 @@ DEFAULTS = {
     "tool_result_max_chars": 30000,
     "ui": {"show_thinking": False, "tool_output_lines": 12},
     "skills": {"enabled": True, "claude_compat": True, "dirs": []},
-    "mcp": {"enabled": True, "user_files": True, "startup_timeout": 30, "call_timeout": 120, "servers": {}},
+    "mcp": {"enabled": True, "default_enabled": False, "user_files": True, "startup_timeout": 30, "call_timeout": 120, "servers": {}},
     "sessions": {"enabled": True, "keep_days": 30},
     "workflows": {"enabled": True, "dirs": []},
     "agents": {"enabled": True, "claude_compat": True, "dirs": [], "max_parallel": 3, "max_depth": 1, "max_steps": 25},

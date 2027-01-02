@@ -204,6 +204,10 @@ def main(argv=None):
     ap.add_argument("--var", action="append", default=[], metavar="NAME=VALUE", help="with -w: change one of the workflow's vars")
     ap.add_argument("--resume-run", metavar="RUN", help="continue a workflow run that stopped (its id, or 'latest')")
     ap.add_argument("--list-workflows", action="store_true", help="show the workflows found and exit")
+    ap.add_argument("--serve", action="store_true", help="run as an MCP server other agents can call (tool ask_agent); stdio unless --http is given")
+    ap.add_argument("--http", type=int, metavar="PORT", help="with --serve: listen for streamable HTTP on this port instead of stdio")
+    ap.add_argument("--host", default="127.0.0.1", help="with --serve --http: address to listen on (default 127.0.0.1; anything else needs --token-env)")
+    ap.add_argument("--token-env", metavar="NAME", help="with --serve --http: clients must send 'Authorization: Bearer $NAME'")
     ap.add_argument("--version", action="store_true")
     a = ap.parse_args(argv)
     if a.version:
@@ -232,6 +236,9 @@ def main(argv=None):
         print("qcode: %s is not a folder" % cwd, file=sys.stderr)
         return 2
     env = cfgmod.load_env(cfg)
+    if a.serve:
+        from . import serve
+        return serve.run(a, cfg, env, cwd)
     scfg = cfg.get("sessions", {})
     removed = sessions.prune(int(scfg.get("keep_days", 0))) if scfg.get("enabled", True) else 0
     wfmod.prune_runs(int(scfg.get("keep_days", 0)))
