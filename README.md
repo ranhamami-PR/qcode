@@ -468,3 +468,28 @@ An agent step outside a group can also say `subagent = "NAME"`. One local model 
 `agent.py` the loop, compaction, system prompt, sub-agent runs ·
 `agents.py` sub-agent definitions · `hooks.py` hook runner · `images.py` picture detection and encoding · `usage.py` daily token ledger ·
 `commands.py` the `/` commands and menu matching · `ui.py` output, prompts, the prompt_toolkit session · `main.py` arguments and the main loop · `run.py` launcher (`python3 -I run.py`).
+
+## Serving qcode to other agents (`--serve`)
+
+`qcode --serve` turns a qcode into an MCP server with one tool, `ask_agent(prompt, session)`. The job runs as a full agent turn (its own model, skills, folder) and the final answer comes back. The same `session` name continues one conversation; no name starts a fresh one.
+
+```
+qcode --serve                                                       # stdio: the calling program starts it
+qcode --serve --http 8765 --token-env QCODE_TOKEN --host 0.0.0.0    # HTTP: a long-running server other machines can call
+```
+
+Another qcode connects to it like any MCP server (`~/.qcode/mcp.json`). Servers start off, so turn it on with `/mcp enable helper`:
+
+```json
+{"mcpServers": {
+  "helper": {"command": "ssh", "args": ["user@host", "~/bin/qcode", "--serve", "--cwd", "/some/folder"]},
+  "remote": {"type": "http", "url": "http://host:8765/", "headers": {"Authorization": "Bearer ${QCODE_TOKEN}"}}}}
+```
+
+- Nobody can answer a permission question in a served agent, so by default it can only read and search. `--mode auto-edit` or `--mode yolo` gives it more.
+- `--http` listens on `127.0.0.1` unless you pass `--host`; any other host needs `--token-env` (clients send `Authorization: Bearer <token>`). Use it on a trusted network only.
+- Jobs run one at a time. A model turn can be slow: raise `call_timeout` under `[mcp]` on the calling side if calls time out (default 120 s).
+
+## MCP servers are off by default
+
+Servers from `~/.mcp.json`, `~/.qcode/mcp.json` and `[mcp.servers.NAME]` start switched off, so they cost no memory and none of their tools are sent to the model. `/mcp` lists them; `/mcp enable NAME|all` and `/mcp disable NAME|all` switch them; the choice is kept in `~/.qcode/mcp_enabled.json`. `default_enabled = true` under `[mcp]` starts them all, as before. Project `.mcp.json` servers still need `/mcp approve NAME` after enabling.
